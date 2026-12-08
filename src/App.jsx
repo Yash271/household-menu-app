@@ -116,7 +116,7 @@ function dishFamily(dish) {
   return rules.find(([pattern])=>pattern.test(n))?.[1]||dish.name;
 }
 
-const DAL_GROCERIES=['Toor dal','Moong dal','Masoor dal','Chana dal','Kala chana','Kabuli chana','Haricot beans','Urad dal','Mixed sprouts','Whole masoor','Panchmel mix dal','Whole green moong','Rajma','Lobia (Black-eyed peas)','Moth beans (Matki)','White peas','Chana – whole brown'];
+const DAL_GROCERIES=['Toor dal','Moong dal','Masoor dal','Chana dal','Urad dal','Whole masoor','Panchmel mix dal'];
 const RICE_NEEDS_DAL=['Jeera Rice','Masala Rice','Tomato Rice'];
 // Perishables are prioritised, not mandatory: unused groceries never block a valid menu.
 function makeMenu(state) {
