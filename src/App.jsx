@@ -20,7 +20,7 @@ function pickRandom(list) {
 }
 // Core ingredients determine whether a dish can be made from the selected groceries.
 // Vermicelli is the defining ingredient for both vermicelli dishes; add-ons are optional.
-function coreGroceries(dish) {
+function baseCoreGroceries(dish) {
   const n = dish.name.toLowerCase();
   if (n.includes('vermicelli upma')) return ['Vermicelli (Seviyan)'];
   if (n.includes('poha')) return ['Poha', ...(n.includes('kanda') ? ['Onion'] : []), ...(n.includes('batata') ? ['Potato'] : []), ...(n.includes('vegetable') ? ['Carrot'] : [])];
@@ -93,6 +93,15 @@ function coreGroceries(dish) {
   return [...new Set(needs)];
 }
 
+function coreGroceries(dish) {
+  const required = baseCoreGroceries(dish);
+  const name = dish.name.toLowerCase();
+  if (dish.category === 'Dinner – Dal and pulses' && name.includes('dal') && !name.includes('dal chawal')) {
+    return [...new Set([...required, 'Rice'])];
+  }
+  return required;
+}
+
 const PERISHABLE_LEAFY = ['Spinach', 'Fenugreek leaves (Methi)', 'Dill leaves (Shepu)', 'Amaranth leaves'];
 function dishFamily(dish) {
   const n = dish.name.toLowerCase();
@@ -118,7 +127,10 @@ function dishFamily(dish) {
 
 const DAL_GROCERIES=['Toor dal','Moong dal','Masoor dal','Chana dal','Urad dal','Whole masoor','Panchmel mix dal'];
 const RICE_NEEDS_DAL=['Jeera Rice','Masala Rice','Tomato Rice'];
-// Perishables are prioritised, not mandatory: unused groceries never block a valid menu.
+function isAlooDish(dish) {
+  return /aloo|potato/i.test(dish.name) || baseCoreGroceries(dish).includes('Potato');
+}
+// Perishables are prioritised, but every selected egg is served together in one meal.
 function makeMenu(state) {
   const selected=new Set(state.groceries||[]);
   const leafy=PERISHABLE_LEAFY.filter(x=>selected.has(x));
@@ -134,38 +146,46 @@ function makeMenu(state) {
       if(!coreGroceries(d).every(x=>selected.has(x)))return false;
       if(RICE_NEEDS_DAL.includes(d.name)&&!DAL_GROCERIES.some(x=>selected.has(x)))return false;
       return true;
-    }).map(d=>RICE_NEEDS_DAL.includes(d.name)?{...d,name:d.name+' + Dal',riceDalCombo:true}:d);
+    }).map(d=>{
+      if(RICE_NEEDS_DAL.includes(d.name))return {...d,name:d.name+' + Dal',riceDalCombo:true};
+      if(d.category==='Dinner – Dal and pulses'&&d.name.toLowerCase().includes('dal')&&!d.name.toLowerCase().includes('dal chawal'))return {...d,name:d.name+' + Rice',dalRiceCombo:true};
+      return d;
+    });
   };
   const all=slots.map(slot=>({...slot,options:candidatesFor(slot)}));
-  if(all.some(x=>!x.options.length))return {error:'Some meal slots have no eligible dishes with the groceries selected. Add the core ingredients for more approved dishes or mark the cook-unavailable slots as skipped.'};
+  if(all.some(x=>!x.options.length))return {error:'Some meal slots have no eligible dishes with the groceries selected. Remember to select Rice whenever you select a dinner dal, and add the core ingredients for more approved dishes or skip unavailable meals.'};
   const ordered=[...all].sort((a,b)=>a.options.length-b.options.length);
   const chosen=[];let visits=0;
-  function search(i,names,families,greens,eggDays,wedges){
+  function search(i,names,families,greens,eggUsed,potatoDays,wedges){
     if(++visits>500000)return false;
-    if(i===ordered.length)return true;
-    const slot=ordered[i];
+    if(i===ordered.length)return !wantsEggs||eggUsed;
+    const slot=ordered[i],dayIndex=DAYS.indexOf(slot.day);
     const options=[...slot.options].sort((a,b)=>{
-      const score=d=>((d.egg&&wantsEggs&&!eggDays.has(slot.day)?100:0)+coreGroceries(d).reduce((v,x)=>v+(leafy.includes(x)&&!greens.has(x)?30:0),0));
+      const score=d=>((d.egg&&wantsEggs&&!eggUsed?150:0)+coreGroceries(d).reduce((v,x)=>v+(leafy.includes(x)&&!greens.has(x)?30:0),0));
       return score(b)-score(a)+(Math.random()-.5);
     }).filter(d=>{
       const special=d.name.startsWith('Dal Chawal + Potato Wedges');
-      return (special?wedges<3:!names.has(d.name)&&!families.has(dishFamily(d)))&&(!d.egg||(!eggDays.has(slot.day)&&['Wednesday','Friday'].includes(slot.day)));
+      const aloo=isAlooDish(d);
+      const alooConflict=aloo&&[...potatoDays].some(previousDay=>Math.abs(previousDay-dayIndex)<=1);
+      return (special?wedges<3:!names.has(d.name)&&!families.has(dishFamily(d))) &&
+        (!d.egg||(!eggUsed&&['Wednesday','Friday'].includes(slot.day))) &&
+        !alooConflict;
     });
     for(const d of options){
-      const special=d.name.startsWith('Dal Chawal + Potato Wedges'),family=dishFamily(d),nextGreens=new Set(greens);
+      const special=d.name.startsWith('Dal Chawal + Potato Wedges'),family=dishFamily(d),aloo=isAlooDish(d),nextGreens=new Set(greens);
       coreGroceries(d).forEach(x=>{if(leafy.includes(x))nextGreens.add(x);});
-      if(d.egg)eggDays.add(slot.day);
       if(!special){names.add(d.name);families.add(family);}
+      if(aloo)potatoDays.add(dayIndex);
       chosen[i]={...slot,dish:d};
-      if(search(i+1,names,families,nextGreens,eggDays,wedges+(special?1:0)))return true;
-      if(d.egg)eggDays.delete(slot.day);
+      if(search(i+1,names,families,nextGreens,eggUsed||d.egg,potatoDays,wedges+(special?1:0)))return true;
       if(!special){names.delete(d.name);families.delete(family);}
+      if(aloo)potatoDays.delete(dayIndex);
     }
     return false;
   }
-  if(!search(0,new Set(),new Set(),new Set(),new Set(),0))return {error:'Could not build a complete menu without repeating dish types. Review skipped meals or selected groceries and try again.'};
+  if(!search(0,new Set(),new Set(),new Set(),false,new Set(),0))return {error:wantsEggs?'Could not build a complete menu using all 12 eggs in one Wednesday or Friday meal while following the no-repeat and potato-spacing rules. Review selected groceries or skipped meals and try again.':'Could not build a complete menu without repeating dish types or placing potato dishes too close together. Review skipped meals or selected groceries and try again.'};
   const menu=Object.fromEntries(DAYS.map(day=>[day,Object.fromEntries(MEALS.map(meal=>[meal,null]))]));
-  chosen.forEach(({day,meal,dish})=>menu[day][meal]=dish.egg?{...dish,eggCount:6}:dish);
+  chosen.forEach(({day,meal,dish})=>menu[day][meal]=dish.egg?{...dish,eggCount:12}:dish);
   return {menu};
 }
 function dateLabel() {
@@ -286,7 +306,7 @@ export default function App() {
 
       {tab === 'Menu' && <section className="content">
         <div className="section-head"><div><p className="eyebrow">MONDAY — SATURDAY</p><h2>Weekly menu</h2><p className="muted">18 meal slots · no repeated dishes or dish families</p></div><button className="primary" onClick={generate}><Shuffle size={16}/> Generate menu</button></div>
-        <div className="rule-note"><AlertCircle size={17}/><span>Eggs and leafy greens are prioritised when possible. Rice dishes are served with dal; pulao and fried rice can stand alone. Dal Chawal + Potato Wedges may appear up to three times.</span></div>
+        <div className="rule-note"><AlertCircle size={17}/><span>All 12 eggs are used in one Wednesday or Friday meal. Every dal is served with rice, and rice dishes are served with dal. Potato dishes appear at most once per day, with a full day between potato days. Pulao and fried rice can stand alone. Dal Chawal + Potato Wedges may appear up to three times.</span></div>
         <div className="skip-tools"><button className="text-button" onClick={() => setShowSkip(!showSkip)}><ChevronDown size={15}/> {showSkip ? 'Hide cook availability' : 'Cook unavailable? Skip a meal'}</button>{state.menu && <button className="text-button muted" onClick={clearWeek}>Clear menu</button>}</div>
         {showSkip && <div className="skip-panel"><p className="muted small">Select meals the cook will miss. These slots will be left empty when you generate the menu.</p>{DAYS.map(day => <div className="skip-day" key={day}><strong>{day}</strong>{MEALS.map(meal => <label key={meal}><input type="checkbox" checked={!!state.skipped?.[day]?.[meal]} onChange={() => toggleSkip(day,meal)}/>{meal}</label>)}</div>)}</div>}
         {!state.menu ? <div className="empty-state"><div className="empty-icon"><CalendarDays size={30}/></div><h3>Your week is waiting</h3><p>Generate a random menu using the household's approved dishes.</p><button className="primary" onClick={generate}><Shuffle size={16}/> Generate first menu</button></div> :
