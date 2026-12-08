@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ShoppingBasket, CalendarDays, Utensils, History, Plus, Trash2, Shuffle, Check, ChevronDown, Leaf, Cloud, AlertCircle } from 'lucide-react';
 import { GROCERIES, DISHES } from './data.js';
+import { supabase } from './supabase.js';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MEALS = ['Breakfast', 'Lunch', 'Dinner'];
@@ -60,8 +61,31 @@ export default function App() {
   const [newItem, setNewItem] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [showSkip, setShowSkip] = useState(false);
-  const [notice, setNotice] = useState('Saved on this device for now');
-  useEffect(() => { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }, [state]);
+  const [notice, setNotice] = useState(supabase ? 'Connecting to shared household data…' : 'Local preview — cloud not connected');
+  const [cloudReady, setCloudReady] = useState(false);
+  useEffect(() => {
+    let active = true;
+    async function loadSharedState() {
+      if (!supabase) { setCloudReady(true); return; }
+      const { data, error } = await supabase.from('household_state').select('payload').eq('id', 'main').maybeSingle();
+      if (!active) return;
+      if (error) { setNotice('Cloud connection error'); setCloudReady(true); return; }
+      if (data?.payload && Object.keys(data.payload).length) setState(data.payload);
+      setNotice('Shared cloud data connected');
+      setCloudReady(true);
+    }
+    loadSharedState();
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    localStorage.setItem(STORE_KEY, JSON.stringify(state));
+    if (!cloudReady || !supabase) return;
+    const timer = setTimeout(async () => {
+      const { error } = await supabase.from('household_state').upsert({ id: 'main', payload: state, updated_at: new Date().toISOString() });
+      setNotice(error ? 'Cloud save failed' : 'Synced with household');
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [state, cloudReady]);
   const groceryGroups = useMemo(() => {
     const groups = {};
     GROCERIES.forEach(g => { (groups[g.category] ||= []).push(g.name); });
