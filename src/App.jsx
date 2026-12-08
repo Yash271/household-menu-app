@@ -22,9 +22,10 @@ function pickRandom(list) {
 // optional flavourings (oil, salt, spices, garnish, etc.) are assumed available.
 function coreGroceries(dish) {
   const n = dish.name.toLowerCase();
-  if (n === 'poha' || n.includes('poha')) return ['Poha'];
+  if (n.includes('poha')) return ['Poha', ...(n.includes('kanda') ? ['Onion'] : []), ...(n.includes('batata') ? ['Potato'] : []), ...(n.includes('vegetable') ? ['Potato', 'Tomato'] : [])];
   if (n.includes('upma')) return [n.includes('vermicelli') ? 'Vermicelli (Seviyan)' : 'Suji / Rawa'];
-  if (n.includes('dosa') || n.includes('uttapam')) return ['Dosa batter'];
+  if (n.includes('dosa')) return ['Dosa batter', ...(n.includes('onion') ? ['Onion'] : []), ...(n.includes('masala') ? ['Potato'] : [])];
+  if (n.includes('uttapam')) return ['Dosa batter', ...(n.includes('onion') ? ['Onion'] : []), ...(n.includes('vegetable') ? ['Tomato', 'Carrot'] : [])];
   if (n.includes('besan chilla')) return ['Besan'];
   if (n.includes('moong dal chilla')) return ['Moong dal'];
   if (n.includes('suji chilla')) return ['Suji / Rawa'];
