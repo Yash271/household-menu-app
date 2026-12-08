@@ -25,14 +25,15 @@ function coreGroceries(dish) {
   if (n.includes('vermicelli upma') || n === 'vegetable sevai') return ['Vermicelli (Seviyan)'];
   if (n.includes('poha')) return ['Poha', ...(n.includes('kanda') ? ['Onion'] : []), ...(n.includes('batata') ? ['Potato'] : []), ...(n.includes('vegetable') ? ['Carrot'] : [])];
   if (n.includes('upma')) return ['Suji / Rawa'];
-  if (n.includes('dosa') || n.includes('uttapam')) return ['Dosa batter'];
+  if (n.includes('dosa')) return ['Dosa batter', ...(n.includes('onion') ? ['Onion'] : []), ...(n.includes('masala') ? ['Potato'] : [])];
+  if (n.includes('uttapam')) return ['Dosa batter', ...(n.includes('onion') ? ['Onion'] : []), ...(n.includes('vegetable') ? ['Carrot'] : [])];
   if (n === 'besan chilla') return ['Besan'];
   if (n === 'moong dal chilla') return ['Moong dal'];
   if (n === 'suji chilla') return ['Suji / Rawa'];
   if (n.includes('paratha')) return ['Wheat flour (Atta)', ...(n.includes('gobi') ? ['Cauliflower'] : n.includes('methi') ? ['Fenugreek leaves (Methi)'] : ['Potato'])];
   if (n.includes('thepla')) return ['Wheat flour (Atta)', 'Fenugreek leaves (Methi)'];
   if (n.includes('sabudana')) return ['Sabudana'];
-  if (n.includes('sandwich')) return ['Bread', ...(n.includes('aloo') ? ['Potato'] : ['Potato', 'Tomato'])];
+  if (n.includes('sandwich')) return ['Bread', ...(n.includes('aloo') ? ['Potato'] : [])];
   if (n.includes('omelette') || n.startsWith('egg ')) return ['Eggs'];
   if (n.includes('paneer')) return ['Paneer', ...(n.includes('palak') ? ['Spinach'] : []), ...(n.includes('methi') ? ['Fenugreek leaves (Methi)'] : []), ...(n.includes('matar') ? ['Green peas'] : []), ...(n.includes('capsicum') ? ['Capsicum'] : [])];
   if (n.includes('soya')) return ['Soya chunks', ...(n.includes('aloo') ? ['Potato'] : [])];
