@@ -96,7 +96,7 @@ function baseCoreGroceries(dish) {
 function coreGroceries(dish) {
   const required = baseCoreGroceries(dish);
   const name = dish.name.toLowerCase();
-  if (dish.category.startsWith('Dinner') && name.includes('dal') && !name.includes('dal chawal')) {
+  if (dish.category !== 'Breakfast' && name.includes('dal') && !name.includes('dal chawal')) {
     return [...new Set([...required, 'Rice'])];
   }
   return required;
@@ -148,7 +148,7 @@ function makeMenu(state) {
       return true;
     }).map(d=>{
       if(RICE_NEEDS_DAL.includes(d.name))return {...d,name:d.name+' + Dal',riceDalCombo:true};
-      if(d.category.startsWith('Dinner')&&d.name.toLowerCase().includes('dal')&&!d.name.toLowerCase().includes('dal chawal'))return {...d,name:d.name+' + Rice',dalRiceCombo:true};
+      if(d.category!=='Breakfast'&&d.name.toLowerCase().includes('dal')&&!d.name.toLowerCase().includes('dal chawal'))return {...d,name:d.name+' + Rice',dalRiceCombo:true};
       return d;
     });
   };
