@@ -2,8 +2,9 @@
   "name": "Household Menu",
   "short_name": "Menu",
   "description": "Shared household groceries and weekly meal planner",
-  "start_url": "/",
+  "start_url": "/household-menu-app/",
   "display": "standalone",
+  "scope": "/household-menu-app/",
   "background_color": "#f7f7f2",
   "theme_color": "#f7f7f2",
   "icons": []
