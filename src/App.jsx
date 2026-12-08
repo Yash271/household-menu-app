@@ -137,9 +137,10 @@ function makeMenu(state) {
     return { error: 'Some meal slots have no eligible dishes with the groceries selected. Add the core ingredients for more approved dishes or mark the cook-unavailable slots as skipped.' };
   }
   if (wantsEggs) {
-    const eggSlots = slotsWithCandidates.filter(s => ['Wednesday', 'Friday'].includes(s.day));
-    if (eggSlots.length < 2 || !eggSlots.some(s => s.options.some(d => d.egg))) {
-      return { error: 'Eggs are selected, but there are not enough available Wednesday/Friday slots for the required egg meals. Adjust skipped meals and try again.' };
+    const eggDaysAvailable = ['Wednesday', 'Friday'].every(day =>
+      slotsWithCandidates.some(s => s.day === day && s.options.some(d => d.egg)));
+    if (!eggDaysAvailable) {
+      return { error: 'Eggs are selected, so one egg meal is required on both Wednesday and Friday. Unskip at least one eligible meal on each day and try again.' };
     }
   }
   const required = new Set(mandatoryLeafy);
