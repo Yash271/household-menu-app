@@ -55,6 +55,8 @@ function coreGroceries(dish) {
   if (n.includes('mixed dal')) return ['Panchmel mix dal'];
   if (n.includes('dal palak')) return ['Toor dal', 'Spinach'];
   if (n.includes('dal chawal')) return ['Rice', 'Toor dal', 'Potato'];
+  if (n.includes('vegetable korma')) return ['Potato', 'Carrot', 'Green peas', 'Cauliflower'];
+  if (n.includes('tomato rice')) return ['Rice', 'Tomato'];
   if (n.includes('rice') || n.includes('pulao') || n.includes('khichdi')) {
     const needs = ['Rice'];
     if (n.includes('peas')) needs.push('Green peas');
