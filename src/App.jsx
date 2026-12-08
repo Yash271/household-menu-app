@@ -35,9 +35,8 @@ function makeMenu(state) {
       if (day !== 'Wednesday' && day !== 'Friday') options = options.filter(d => !d.egg);
       options = options.filter(d => {
         if (d.egg && !['Wednesday', 'Friday'].includes(day)) return false;
-        if (used.has(d.name)) return false;
         if (d.name === 'Dal Chawal + Potato Wedges') return (menu._dalWedges || 0) < 3;
-        return true;
+        return !used.has(d.name);
       });
       const chosen = pickRandom(options);
       menu[day][meal] = chosen;
