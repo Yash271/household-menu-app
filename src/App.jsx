@@ -64,6 +64,14 @@ function coreGroceries(dish) {
     if (n.includes('vegetable')) needs.push('Carrot', 'Green peas');
     return needs;
   }
+  if (/aloo gobi/.test(n)) return ['Cauliflower'];
+  if (/aloo matar/.test(n)) return ['Green peas'];
+  if (/aloo (capsicum|shimla mirch)/.test(n)) return ['Capsicum'];
+  if (/aloo methi|methi aloo/.test(n)) return ['Fenugreek leaves (Methi)'];
+  if (/aloo palak|palak aloo|spinach aloo/.test(n)) return ['Spinach'];
+  if (/aloo beans|beans aloo/.test(n)) return ['French beans'];
+  if (/aloo baingan|baingan aloo/.test(n)) return ['Brinjal – Large'];
+  if (/gawar/.test(n)) return ['Cluster beans (Gawar)'];
   const needs = [];
   if (n.includes('aloo') || n.includes('potato')) needs.push('Potato');
   if (n.includes('gobi') || n.includes('cauliflower')) needs.push('Cauliflower');
@@ -88,120 +96,76 @@ const PERISHABLE_LEAFY = ['Spinach', 'Fenugreek leaves (Methi)', 'Dill leaves (S
 function dishFamily(dish) {
   const n = dish.name.toLowerCase();
   const rules = [
-    [/sandwich/, 'sandwich'], [/poha/, 'poha'], [/upma/, 'upma'],
-    [/dosa|uttapam/, 'dosa-batter'], [/chilla/, 'chilla'],
-    [/paratha/, 'paratha'], [/thepla/, 'thepla'], [/sabudana/, 'sabudana'],
-    [/sevai/, 'sevai'], [/omelette/, 'egg-breakfast'],
-    [/egg (curry|bhurji|masala)/, 'egg-main'],
-    [/dal chawal/, 'dal-chawal'], [/pulao/, 'pulao'], [/khichdi/, 'khichdi'],
-    [/bharta/, 'baingan-bharta'], [/baingan/, 'baingan-sabzi'],
-    [/aloo (gobi|matar|capsicum|methi|palak|beans|shimla mirch)/, 'potato-mixed-sabzi'],
-    [/gobi (masala|matar)/, 'gobi-sabzi'], [/bhindi/, 'bhindi'],
-    [/cabbage/, 'cabbage'], [/lauki/, 'lauki'], [/turai/, 'turai'],
-    [/methi/, 'methi-sabzi'], [/palak|spinach/, 'spinach-sabzi'],
-    [/paneer/, 'paneer'], [/soya/, 'soya'],
-    [/matki/, 'matki'], [/moong usal/, 'moong-usal'],
-    [/sprouts/, 'sprouts'], [/kala chana/, 'kala-chana'],
-    [/chole|chana masala/, 'chole'], [/rajma/, 'rajma'],
-    [/lobia/, 'lobia'], [/white peas/, 'white-peas'],
-    [/haricot/, 'haricot'], [/dal fry|toor dal|moong dal|masoor dal|chana dal|mixed dal|dal palak|dal makhani/, 'dal']
+    [/sandwich/,'sandwich'],[/poha/,'poha'],[/upma/,'upma'],[/dosa|uttapam/,'dosa-batter'],
+    [/chilla/,'chilla'],[/paratha/,'paratha'],[/thepla/,'thepla'],[/sabudana/,'sabudana'],
+    [/omelette/,'egg-breakfast'],[/^egg /,'egg-main'],[/dal chawal/,'dal-chawal'],
+    [/pulao/,'pulao'],[/khichdi/,'khichdi'],[/paneer/,'paneer'],[/soya/,'soya'],
+    [/bharta/,'baingan-bharta'],[/aloo (gobi)|gobi aloo/,'cauliflower-sabzi'],
+    [/aloo matar/,'peas-sabzi'],[/aloo (capsicum|shimla mirch)/,'capsicum-sabzi'],
+    [/aloo methi|methi aloo/,'methi-sabzi'],[/aloo palak|palak aloo|spinach aloo|dal palak/,'spinach-based'],
+    [/aloo beans|beans aloo/,'french-beans-sabzi'],[/aloo baingan|baingan aloo|baingan masala|bharwa baingan/,'baingan-sabzi'],
+    [/aloo rassa/,'potato-rassa'],[/gawar/,'gawar-sabzi'],[/bhindi/,'bhindi'],[/cabbage/,'cabbage'],
+    [/lauki/,'lauki'],[/turai/,'turai'],[/methi/,'methi-sabzi'],[/palak|spinach/,'spinach-based'],
+    [/gobi/,'cauliflower-sabzi'],[/capsicum/,'capsicum-sabzi'],[/matki/,'matki'],[/moong usal/,'moong-usal'],
+    [/sprouts/,'sprouts'],[/kala chana/,'kala-chana'],[/chole|chana masala/,'chole'],[/rajma/,'rajma'],
+    [/lobia/,'lobia'],[/white peas/,'white-peas'],[/haricot/,'haricot'],
+    [/dal fry|toor dal|moong dal|masoor dal|chana dal|mixed dal|dal palak|dal makhani/,'dal'],
+    [/jeera rice|masala rice|tomato rice/,'rice-with-dal']
   ];
-  return rules.find(([pattern]) => pattern.test(n))?.[1] || dish.name;
+  return rules.find(([pattern])=>pattern.test(n))?.[1]||dish.name;
 }
 
-// Whole-week constraint search: it reserves slots for every selected perishable
-// leafy vegetable and, when eggs are selected, exactly 12 eggs across Wed/Fri.
+const DAL_GROCERIES=['Toor dal','Moong dal','Masoor dal','Chana dal','Kala chana','Kabuli chana','Haricot beans','Urad dal','Mixed sprouts','Whole masoor','Panchmel mix dal','Whole green moong','Rajma','Lobia (Black-eyed peas)','Moth beans (Matki)','White peas','Chana – whole brown'];
+const RICE_NEEDS_DAL=['Jeera Rice','Masala Rice','Tomato Rice'];
+// Perishables are prioritised, not mandatory: unused groceries never block a valid menu.
 function makeMenu(state) {
-  const selected = new Set(state.groceries || []);
-  const mandatoryLeafy = PERISHABLE_LEAFY.filter(item => selected.has(item));
-  const wantsEggs = selected.has('Eggs');
-  const slots = [];
-  for (const day of DAYS) for (const meal of MEALS) {
-    if (!state.skipped?.[day]?.[meal]) slots.push({ day, meal });
-  }
-  const dishes = [...DISHES, ...(state.customDishes || [])];
-  const candidatesFor = ({ day, meal }) => {
-    const categories = meal === 'Breakfast'
-      ? ['Breakfast']
-      : meal === 'Lunch'
-        ? ['Lunch – Vegetable dishes', 'Lunch – Paneer and protein', 'Lunch – Rice dishes']
-        : ['Dinner – Vegetable dishes', 'Dinner – Dal and pulses', 'Dinner – Paneer and special dishes', 'Dinner – Rice and special dinners'];
-    return dishes.filter(d => categories.includes(d.category) &&
-      (meal !== 'Lunch' || !d.watery) &&
-      (!d.egg || (wantsEggs && ['Wednesday', 'Friday'].includes(day))) &&
-      (d.egg || !/^Egg /.test(d.name)) &&
-      coreGroceries(d).every(item => selected.has(item)));
-  };
-  const slotsWithCandidates = slots.map(slot => ({ ...slot, options: candidatesFor(slot) }));
-  if (slotsWithCandidates.some(s => !s.options.length)) {
-    return { error: 'Some meal slots have no eligible dishes with the groceries selected. Add the core ingredients for more approved dishes or mark the cook-unavailable slots as skipped.' };
-  }
-  if (wantsEggs) {
-    const eggDaysAvailable = ['Wednesday', 'Friday'].every(day =>
-      slotsWithCandidates.some(s => s.day === day && s.options.some(d => d.egg)));
-    if (!eggDaysAvailable) {
-      return { error: 'Eggs are selected, so one egg meal is required on both Wednesday and Friday. Unskip at least one eligible meal on each day and try again.' };
-    }
-  }
-  const required = new Set(mandatoryLeafy);
-  const shuffled = arr => [...arr].sort(() => Math.random() - 0.5);
-  const orderedSlots = shuffled(slotsWithCandidates).sort((a, b) => {
-    const aEgg = wantsEggs && ['Wednesday', 'Friday'].includes(a.day) ? 0 : 1;
-    const bEgg = wantsEggs && ['Wednesday', 'Friday'].includes(b.day) ? 0 : 1;
-    return aEgg - bEgg || a.options.length - b.options.length;
-  });
-  const chosen = [];
-  let visits = 0;
-  const maxVisits = 120000;
-  function search(index, usedNames, usedFamilies, covered, eggMeals, dalWedges) {
-    if (++visits > maxVisits) return false;
-    if (index === orderedSlots.length) {
-      return [...required].every(x => covered.has(x)) &&
-        (!wantsEggs || eggMeals.length === 2);
-    }
-    const slot = orderedSlots[index];
-    const mustUseEgg = wantsEggs && ['Wednesday', 'Friday'].includes(slot.day) &&
-      !eggMeals.some(x => x.day === slot.day);
-    const canStillUseEgg = wantsEggs && ['Wednesday', 'Friday'].some(day =>
-      !eggMeals.some(x => x.day === day) &&
-      orderedSlots.slice(index).some(s => s.day === day && s.options.some(d => d.egg)));
-    let options = shuffled(slot.options).filter(d => {
-      if (d.name === 'Dal Chawal + Potato Wedges') return dalWedges < 3;
-      if (usedNames.has(d.name)) return false;
-      if (usedFamilies.has(dishFamily(d))) return false;
-      if (d.egg && (!['Wednesday', 'Friday'].includes(slot.day) || eggMeals.some(x => x.day === slot.day))) return false;
-      if (mustUseEgg && !d.egg && slot.options.some(x => x.egg)) return false;
-      if (wantsEggs && !d.egg && canStillUseEgg && index === orderedSlots.length - 1) return false;
+  const selected=new Set(state.groceries||[]);
+  const leafy=PERISHABLE_LEAFY.filter(x=>selected.has(x));
+  const wantsEggs=selected.has('Eggs');
+  const slots=[];
+  for(const day of DAYS)for(const meal of MEALS)if(!state.skipped?.[day]?.[meal])slots.push({day,meal});
+  const dishes=[...DISHES,...(state.customDishes||[])];
+  const candidatesFor=slot=>{
+    const cats=slot.meal==='Breakfast'?['Breakfast']:slot.meal==='Lunch'?['Lunch – Vegetable dishes','Lunch – Paneer and protein','Lunch – Rice dishes']:['Dinner – Vegetable dishes','Dinner – Dal and pulses','Dinner – Paneer and special dishes','Dinner – Rice and special dinners'];
+    return dishes.filter(d=>{
+      if(!cats.includes(d.category)||(slot.meal==='Lunch'&&d.watery))return false;
+      if(d.egg&&(!wantsEggs||!['Wednesday','Friday'].includes(slot.day)))return false;
+      if(!coreGroceries(d).every(x=>selected.has(x)))return false;
+      if(RICE_NEEDS_DAL.includes(d.name)&&!DAL_GROCERIES.some(x=>selected.has(x)))return false;
       return true;
+    }).map(d=>RICE_NEEDS_DAL.includes(d.name)?{...d,name:d.name+' + Dal',riceDalCombo:true}:d);
+  };
+  const all=slots.map(slot=>({...slot,options:candidatesFor(slot)}));
+  if(all.some(x=>!x.options.length))return {error:'Some meal slots have no eligible dishes with the groceries selected. Add the core ingredients for more approved dishes or mark the cook-unavailable slots as skipped.'};
+  const ordered=[...all].sort((a,b)=>a.options.length-b.options.length);
+  const chosen=[];let visits=0;
+  function search(i,names,families,greens,eggDays,wedges){
+    if(++visits>500000)return false;
+    if(i===ordered.length)return true;
+    const slot=ordered[i];
+    const options=[...slot.options].sort((a,b)=>{
+      const score=d=>((d.egg&&wantsEggs&&!eggDays.has(slot.day)?100:0)+coreGroceries(d).reduce((v,x)=>v+(leafy.includes(x)&&!greens.has(x)?30:0),0));
+      return score(b)-score(a)+(Math.random()-.5);
+    }).filter(d=>{
+      const special=d.name.startsWith('Dal Chawal + Potato Wedges');
+      return (special?wedges<3:!names.has(d.name)&&!families.has(dishFamily(d)))&&(!d.egg||(!eggDays.has(slot.day)&&['Wednesday','Friday'].includes(slot.day)));
     });
-    // If an egg is required this day, put egg choices first to reserve the weekly allocation.
-    if (mustUseEgg) options = [...options.filter(d => d.egg), ...options.filter(d => !d.egg)];
-    for (const dish of options) {
-      const nextCovered = new Set(covered);
-      coreGroceries(dish).forEach(item => { if (required.has(item)) nextCovered.add(item); });
-      if (dish.egg) eggMeals.push({ day: slot.day, meal: slot.meal });
-      chosen[index] = { ...slot, dish };
-      if (dish.name !== 'Dal Chawal + Potato Wedges') usedNames.add(dish.name);
-      const family = dishFamily(dish);
-      if (dish.name !== 'Dal Chawal + Potato Wedges') usedFamilies.add(family);
-      const ok = search(index + 1, usedNames, usedFamilies, nextCovered, eggMeals,
-        dalWedges + (dish.name === 'Dal Chawal + Potato Wedges' ? 1 : 0));
-      if (ok) return true;
-      if (dish.egg) eggMeals.pop();
-      if (dish.name !== 'Dal Chawal + Potato Wedges') usedNames.delete(dish.name);
-      if (dish.name !== 'Dal Chawal + Potato Wedges') usedFamilies.delete(family);
+    for(const d of options){
+      const special=d.name.startsWith('Dal Chawal + Potato Wedges'),family=dishFamily(d),nextGreens=new Set(greens);
+      coreGroceries(d).forEach(x=>{if(leafy.includes(x))nextGreens.add(x);});
+      if(d.egg)eggDays.add(slot.day);
+      if(!special){names.add(d.name);families.add(family);}
+      chosen[i]={...slot,dish:d};
+      if(search(i+1,names,families,nextGreens,eggDays,wedges+(special?1:0)))return true;
+      if(d.egg)eggDays.delete(slot.day);
+      if(!special){names.delete(d.name);families.delete(family);}
     }
     return false;
   }
-  const success = search(0, new Set(), new Set(), new Set(), [], 0);
-  if (!success) return { error: wantsEggs
-    ? 'Could not build a complete menu that uses all 12 selected eggs and every selected leafy vegetable without repeating dish types. Review skipped meals or selected groceries and try again.'
-    : 'Could not build a complete menu that uses every selected leafy vegetable without repeating dish types. Review skipped meals or selected groceries and try again.' };
-  const menu = Object.fromEntries(DAYS.map(day => [day, Object.fromEntries(MEALS.map(meal => [meal, null]))]));
-  chosen.forEach(({ day, meal, dish }) => {
-    menu[day][meal] = dish.egg ? { ...dish, eggCount: 6 } : dish;
-  });
-  return { menu };
+  if(!search(0,new Set(),new Set(),new Set(),new Set(),0))return {error:'Could not build a complete menu without repeating dish types. Review skipped meals or selected groceries and try again.'};
+  const menu=Object.fromEntries(DAYS.map(day=>[day,Object.fromEntries(MEALS.map(meal=>[meal,null]))]));
+  chosen.forEach(({day,meal,dish})=>menu[day][meal]=dish.egg?{...dish,eggCount:6}:dish);
+  return {menu};
 }
 function dateLabel() {
   return new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -301,6 +265,8 @@ export default function App() {
     setState(s => ({ ...s, menu: null }));
   }
 
+  if (!cloudReady) return <div className="loading-screen"><div className="loading-card"><div className="loading-spinner"/><h2>Loading household menu</h2><p>Connecting to shared data. Please wait…</p></div></div>;
+
   return <div className="app-shell">
     <header className="topbar">
       <div className="brand"><div className="brand-mark"><Utensils size={19}/></div><div><strong>Our Table</strong><span>Household meal planner</span></div></div>
@@ -319,7 +285,7 @@ export default function App() {
 
       {tab === 'Menu' && <section className="content">
         <div className="section-head"><div><p className="eyebrow">MONDAY — SATURDAY</p><h2>Weekly menu</h2><p className="muted">18 meal slots · no repeated dishes or dish families</p></div><button className="primary" onClick={generate}><Shuffle size={16}/> Generate menu</button></div>
-        <div className="rule-note"><AlertCircle size={17}/><span>Selected eggs are allocated as 12 eggs across Wednesday and Friday. Selected leafy greens must appear in this week’s menu. Dal Chawal + Potato Wedges may appear up to three times.</span></div>
+        <div className="rule-note"><AlertCircle size={17}/><span>Eggs and leafy greens are prioritised when possible. Rice dishes are served with dal; pulao and fried rice can stand alone. Dal Chawal + Potato Wedges may appear up to three times.</span></div>
         <div className="skip-tools"><button className="text-button" onClick={() => setShowSkip(!showSkip)}><ChevronDown size={15}/> {showSkip ? 'Hide cook availability' : 'Cook unavailable? Skip a meal'}</button>{state.menu && <button className="text-button muted" onClick={clearWeek}>Clear menu</button>}</div>
         {showSkip && <div className="skip-panel"><p className="muted small">Select meals the cook will miss. These slots will be left empty when you generate the menu.</p>{DAYS.map(day => <div className="skip-day" key={day}><strong>{day}</strong>{MEALS.map(meal => <label key={meal}><input type="checkbox" checked={!!state.skipped?.[day]?.[meal]} onChange={() => toggleSkip(day,meal)}/>{meal}</label>)}</div>)}</div>}
         {!state.menu ? <div className="empty-state"><div className="empty-icon"><CalendarDays size={30}/></div><h3>Your week is waiting</h3><p>Generate a random menu using the household's approved dishes.</p><button className="primary" onClick={generate}><Shuffle size={16}/> Generate first menu</button></div> :
@@ -327,7 +293,7 @@ export default function App() {
       </section>}
 
       {tab === 'Groceries' && <section className="content">
-        <div className="section-head"><div><p className="eyebrow">WEEKLY SHOPPING</p><h2>Grocery list</h2><p className="muted">{chosen.size} selected · unused items carry forward</p></div></div>
+        <div className="section-head"><div><p className="eyebrow">WEEKLY SHOPPING</p><h2>Grocery list</h2><p className="muted">{chosen.size} selected · reselect any unused items next week</p></div></div>
         <div className="add-row"><input value={newItem} onChange={e=>setNewItem(e.target.value)} onKeyDown={e=>e.key==='Enter'&&addGrocery()} placeholder="Add an occasional grocery item"/><button className="icon-button" onClick={addGrocery}><Plus size={18}/></button></div>
         <input className="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search groceries…"/>
         {Object.entries(groceryGroups).map(([group,items]) => {const visible=items.filter(n=>filteredGroceries.includes(n));return visible.length ? <div className="grocery-group" key={group}><h3>{group}</h3><div className="grocery-grid">{visible.map(name=><button key={name} onClick={()=>toggleGrocery(name)} className={chosen.has(name)?'grocery-chip selected':'grocery-chip'}>{chosen.has(name)?<Check size={14}/>:<Plus size={14}/>} {name}</button>)}</div></div>:null})}
