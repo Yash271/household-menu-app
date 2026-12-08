@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ShoppingBasket, CalendarDays, Utensils, History, Plus, Trash2, Shuffle, Check, ChevronDown, Leaf, Cloud, AlertCircle } from 'lucide-react';
 import { GROCERIES, DISHES } from './data.js';
 import { supabase } from './supabase.js';
@@ -89,7 +89,7 @@ function dishFamily(dish) {
   const n = dish.name.toLowerCase();
   const rules = [
     [/sandwich/, 'sandwich'], [/poha/, 'poha'], [/upma/, 'upma'],
-    [/dosa/, 'dosa'], [/uttapam/, 'uttapam'], [/chilla/, 'chilla'],
+    [/dosa|uttapam/, 'dosa-batter'], [/chilla/, 'chilla'],
     [/paratha/, 'paratha'], [/thepla/, 'thepla'], [/sabudana/, 'sabudana'],
     [/sevai/, 'sevai'], [/omelette/, 'egg-breakfast'],
     [/egg (curry|bhurji|masala)/, 'egg-main'],
@@ -216,6 +216,7 @@ export default function App() {
   const [showSkip, setShowSkip] = useState(false);
   const [notice, setNotice] = useState(supabase ? 'Connecting to shared household data…' : 'Local preview — cloud not connected');
   const [cloudReady, setCloudReady] = useState(false);
+  const lastGroceryChangeAt = useRef(0);
   useEffect(() => {
     let active = true;
     async function loadSharedState() {
@@ -231,6 +232,8 @@ export default function App() {
     const channel = supabase?.channel('household-menu-live')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'household_state', filter: 'id=eq.main' }, payload => {
         if (payload.new?.payload) {
+          // Ignore a stale cloud echo briefly after a local grocery tap.
+          if (Date.now() - lastGroceryChangeAt.current < 1800) return;
           setState(current => JSON.stringify(current) === JSON.stringify(payload.new.payload) ? current : payload.new.payload);
           setNotice('Updated from another device');
         }
@@ -260,7 +263,13 @@ export default function App() {
   );
 
   function toggleGrocery(name) {
-    setState(s => ({ ...s, groceries: s.groceries.includes(name) ? s.groceries.filter(x => x !== name) : [...s.groceries, name] }));
+    lastGroceryChangeAt.current = Date.now();
+    setState(s => ({ ...s, groceries: (s.groceries || []).includes(name) ? s.groceries.filter(x => x !== name) : [...(s.groceries || []), name] }));
+  }
+  function deleteHistoryItem(historyIndex) {
+    if (!confirm('Delete this saved menu from history? This cannot be undone.')) return;
+    setState(s => ({ ...s, history: s.history.filter((_, index) => index !== historyIndex) }));
+    setNotice('Saved menu deleted from history');
   }
   function addGrocery() {
     const name = newItem.trim();
@@ -335,7 +344,7 @@ export default function App() {
 
       {tab === 'History' && <section className="content">
         <div className="section-head"><div><p className="eyebrow">PAST WEEKS</p><h2>Menu history</h2><p className="muted">Previous menus are view-only.</p></div></div>
-        {state.history.length===0 ? <div className="empty-state"><div className="empty-icon"><History size={28}/></div><h3>No saved weeks yet</h3><p>Your previous menu will appear here when you generate a new one.</p></div> : [...state.history].reverse().map((entry,i)=><article className="history-card" key={i}><h3>Week saved · {entry.date}</h3><div className="history-grid">{DAYS.map(day=><div key={day}><strong>{day}</strong>{MEALS.map(meal=><p key={meal}><span>{meal}: </span>{entry.menu?.[day]?.[meal]?.name || 'Skipped'}</p>)}</div>)}</div></article>)}
+        {state.history.length===0 ? <div className="empty-state"><div className="empty-icon"><History size={28}/></div><h3>No saved weeks yet</h3><p>Your previous menu will appear here when you generate a new one.</p></div> : [...state.history].map((entry,historyIndex)=>({entry,historyIndex})).reverse().map(({entry,historyIndex})=><article className="history-card" key={historyIndex}><div className="history-card-head"><h3>Week saved · {entry.date}</h3><button className="history-delete" onClick={()=>deleteHistoryItem(historyIndex)} aria-label="Delete this saved menu"><Trash2 size={15}/> Delete</button></div><div className="history-grid">{DAYS.map(day=><div key={day}><strong>{day}</strong>{MEALS.map(meal=><p key={meal}><span>{meal}: </span>{entry.menu?.[day]?.[meal]?.name || 'Skipped'}</p>)}</div>)}</div></article>)}
       </section>}
     </main>
     <footer><span>Our Table</span><span>Made for the household · v1</span></footer>
