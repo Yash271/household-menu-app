@@ -18,8 +18,85 @@ function pickRandom(list) {
   if (!list.length) return null;
   return list[Math.floor(Math.random() * list.length)];
 }
+// Only the defining/core groceries are required. Everyday kitchen staples and
+// optional flavourings (oil, salt, spices, garnish, etc.) are assumed available.
+function coreGroceries(dish) {
+  const n = dish.name.toLowerCase();
+  if (n === 'poha' || n.includes('poha')) return ['Poha'];
+  if (n.includes('upma')) return [n.includes('vermicelli') ? 'Vermicelli (Seviyan)' : 'Suji / Rawa'];
+  if (n.includes('dosa') || n.includes('uttapam')) return ['Dosa batter'];
+  if (n.includes('besan chilla')) return ['Besan'];
+  if (n.includes('moong dal chilla')) return ['Moong dal'];
+  if (n.includes('suji chilla')) return ['Suji / Rawa'];
+  if (n.includes('paratha')) return ['Wheat flour (Atta)', ...(n.includes('gobi') ? ['Cauliflower'] : n.includes('methi') ? ['Fenugreek leaves (Methi)'] : ['Potato'])];
+  if (n.includes('thepla')) return ['Wheat flour (Atta)', 'Fenugreek leaves (Methi)'];
+  if (n.includes('sabudana')) return ['Sabudana'];
+  if (n.includes('sandwich')) return ['Bread', ...(n.includes('aloo') ? ['Potato'] : ['Potato', 'Tomato'])];
+  if (n.includes('omelette') || n.startsWith('egg ') || n.includes('egg ')) return ['Eggs'];
+  if (n.includes('paneer')) return ['Paneer'];
+  if (n.includes('soya')) return ['Soya chunks'];
+  if (n.includes('matki')) return ['Moth beans (Matki)'];
+  if (n.includes('moong usal') || n.includes('green moong')) return ['Whole green moong'];
+  if (n.includes('moong dal')) return ['Moong dal'];
+  if (n.includes('sprout')) return ['Mixed sprouts'];
+  if (n.includes('kala chana')) return ['Kala chana'];
+  if (n.includes('chole') || n.includes('chana masala')) return ['Kabuli chana'];
+  if (n.includes('chana dal')) return ['Chana dal'];
+  if (n.includes('rajma')) return ['Rajma'];
+  if (n.includes('lobia')) return ['Lobia (Black-eyed peas)'];
+  if (n.includes('white peas')) return ['White peas'];
+  if (n.includes('haricot')) return ['Haricot beans'];
+  if (n.includes('toor dal') || n === 'dal fry') return ['Toor dal'];
+  if (n.includes('masoor')) return ['Masoor dal'];
+  if (n.includes('dal makhani')) return ['Urad dal', 'Whole masoor'];
+  if (n.includes('mixed dal')) return ['Panchmel mix dal'];
+  if (n.includes('dal palak')) return ['Toor dal', 'Spinach'];
+  if (n.includes('dal chawal')) return ['Rice', 'Toor dal', 'Potato'];
+  if (n.includes('rice') || n.includes('pulao') || n.includes('khichdi')) {
+    const needs = ['Rice'];
+    if (n.includes('peas')) needs.push('Green peas');
+    if (n.includes('khichdi')) needs.push('Moong dal');
+    if (n.includes('vegetable')) needs.push('Carrot', 'Green peas');
+    return needs;
+  }
+  const needs = [];
+  if (n.includes('aloo') || n.includes('potato')) needs.push('Potato');
+  if (n.includes('gobi') || n.includes('cauliflower')) needs.push('Cauliflower');
+  if (n.includes('matar') || n.includes('peas')) needs.push('Green peas');
+  if (n.includes('palak') || n.includes('spinach')) needs.push('Spinach');
+  if (n.includes('methi')) needs.push('Fenugreek leaves (Methi)');
+  if (n.includes('bhindi')) needs.push('Ladyfinger (Bhindi)');
+  if (n.includes('cabbage')) needs.push('Cabbage');
+  if (n.includes('lauki')) needs.push('Bottle gourd (Lauki)');
+  if (n.includes('turai')) needs.push('Ridge gourd (Turai)');
+  if (n.includes('baingan')) needs.push(n.includes('bharwa') ? 'Brinjal – Small' : n.includes('bharta') ? 'Bharta brinjal' : 'Brinjal – Large');
+  if (n.includes('capsicum') || n.includes('shimla mirch')) needs.push('Capsicum');
+  if (n.includes('gawar') || n.includes('cluster beans')) needs.push('Cluster beans (Gawar)');
+  if (n.includes('beans')) needs.push('French beans');
+  if (n.includes('dill leaves')) needs.push('Dill leaves (Shepu)');
+  if (n.includes('amaranth')) needs.push('Amaranth leaves');
+  if (n.includes('mixed vegetable')) needs.push('Carrot', 'Green peas', 'Cauliflower');
+  return [...new Set(needs)];
+}
+
+function dishFamily(dish) {
+  const n = dish.name.toLowerCase();
+  const patterns = [
+    [/sandwich/, 'sandwich'], [/poha/, 'poha'], [/upma/, 'upma'],
+    [/dosa/, 'dosa'], [/uttapam/, 'uttapam'], [/chilla/, 'chilla'],
+    [/paratha/, 'paratha'], [/thepla/, 'thepla'], [/pulao/, 'pulao'],
+    [/khichdi/, 'khichdi'], [/bharta/, 'bharta'], [/usal/, 'usal'],
+    [/omelette/, 'omelette'], [/egg curry/, 'egg curry'],
+    [/egg bhurji/, 'egg bhurji'], [/egg masala/, 'egg masala'],
+    [/sevai/, 'sevai']
+  ];
+  return patterns.find(([pattern]) => pattern.test(n))?.[1] || dish.name;
+}
+
 function makeMenu(state) {
-  const used = new Set();
+  const usedNames = new Set();
+  const usedFamilies = new Set();
+  const selectedGroceries = new Set(state.groceries || []);
   const menu = {};
   for (const day of DAYS) {
     menu[day] = {};
@@ -35,13 +112,17 @@ function makeMenu(state) {
       if (day !== 'Wednesday' && day !== 'Friday') options = options.filter(d => !d.egg);
       options = options.filter(d => {
         if (d.egg && !['Wednesday', 'Friday'].includes(day)) return false;
+        const required = coreGroceries(d);
+        if (!required.every(item => selectedGroceries.has(item))) return false;
         if (d.name === 'Dal Chawal + Potato Wedges') return (menu._dalWedges || 0) < 3;
-        return !used.has(d.name);
+        const family = dishFamily(d);
+        return !usedNames.has(d.name) && !usedFamilies.has(family);
       });
       const chosen = pickRandom(options);
       menu[day][meal] = chosen;
       if (chosen) {
-        used.add(chosen.name);
+        usedNames.add(chosen.name);
+        if (chosen.name !== 'Dal Chawal + Potato Wedges') usedFamilies.add(dishFamily(chosen));
         if (chosen.name === 'Dal Chawal + Potato Wedges') menu._dalWedges = (menu._dalWedges || 0) + 1;
       }
     }
@@ -115,10 +196,15 @@ export default function App() {
     setNewItem('');
   }
   function generate() {
+    if (!state.groceries?.length) {
+      setNotice('Select your groceries before generating a menu');
+      setTab('Groceries');
+      return;
+    }
     const next = makeMenu(state);
     const entry = state.menu ? [...state.history, { date: dateLabel(), menu: state.menu }] : state.history;
-    setState(s => ({ ...s, menu: next, history: entry }));
-    setNotice('New menu generated');
+    setState(s => ({ ...s, menu: next, history: entry, groceries: [] }));
+    setNotice('New menu generated · grocery selections cleared');
     setTab('Menu');
   }
   function toggleSkip(day, meal) {
