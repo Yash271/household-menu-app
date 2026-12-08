@@ -75,7 +75,14 @@ export default function App() {
       setCloudReady(true);
     }
     loadSharedState();
-    return () => { active = false; };
+    const channel = supabase?.channel('household-menu-live')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'household_state', filter: 'id=eq.main' }, payload => {
+        if (payload.new?.payload) {
+          setState(current => JSON.stringify(current) === JSON.stringify(payload.new.payload) ? current : payload.new.payload);
+          setNotice('Updated from another device');
+        }
+      }).subscribe();
+    return () => { active = false; if (channel) supabase.removeChannel(channel); };
   }, []);
   useEffect(() => {
     localStorage.setItem(STORE_KEY, JSON.stringify(state));
