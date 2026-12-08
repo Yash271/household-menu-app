@@ -22,7 +22,7 @@ function pickRandom(list) {
 // Vermicelli is the defining ingredient for both vermicelli dishes; add-ons are optional.
 function coreGroceries(dish) {
   const n = dish.name.toLowerCase();
-  if (n.includes('vermicelli upma') || n === 'vegetable sevai') return ['Vermicelli (Seviyan)'];
+  if (n.includes('vermicelli upma')) return ['Vermicelli (Seviyan)'];
   if (n.includes('poha')) return ['Poha', ...(n.includes('kanda') ? ['Onion'] : []), ...(n.includes('batata') ? ['Potato'] : []), ...(n.includes('vegetable') ? ['Carrot'] : [])];
   if (n.includes('upma')) return ['Suji / Rawa'];
   if (n.includes('dosa')) return ['Dosa batter', ...(n.includes('onion') ? ['Onion'] : []), ...(n.includes('masala') ? ['Potato'] : [])];
@@ -65,6 +65,7 @@ function coreGroceries(dish) {
     return needs;
   }
   if (/aloo gobi/.test(n)) return ['Cauliflower'];
+  if (/cabbage potato/.test(n)) return ['Cabbage'];
   if (/aloo matar/.test(n)) return ['Green peas'];
   if (/aloo (capsicum|shimla mirch)/.test(n)) return ['Capsicum'];
   if (/aloo methi|methi aloo/.test(n)) return ['Fenugreek leaves (Methi)'];
