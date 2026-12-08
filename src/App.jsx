@@ -165,8 +165,8 @@ function makeMenu(state) {
       !eggMeals.some(x => x.day === day) &&
       orderedSlots.slice(index).some(s => s.day === day && s.options.some(d => d.egg)));
     let options = shuffled(slot.options).filter(d => {
-      if (usedNames.has(d.name)) return false;
       if (d.name === 'Dal Chawal + Potato Wedges') return dalWedges < 3;
+      if (usedNames.has(d.name)) return false;
       if (usedFamilies.has(dishFamily(d))) return false;
       if (d.egg && (!['Wednesday', 'Friday'].includes(slot.day) || eggMeals.some(x => x.day === slot.day))) return false;
       if (mustUseEgg && !d.egg && slot.options.some(x => x.egg)) return false;
@@ -180,14 +180,14 @@ function makeMenu(state) {
       coreGroceries(dish).forEach(item => { if (required.has(item)) nextCovered.add(item); });
       if (dish.egg) eggMeals.push({ day: slot.day, meal: slot.meal });
       chosen[index] = { ...slot, dish };
-      usedNames.add(dish.name);
+      if (dish.name !== 'Dal Chawal + Potato Wedges') usedNames.add(dish.name);
       const family = dishFamily(dish);
       if (dish.name !== 'Dal Chawal + Potato Wedges') usedFamilies.add(family);
       const ok = search(index + 1, usedNames, usedFamilies, nextCovered, eggMeals,
         dalWedges + (dish.name === 'Dal Chawal + Potato Wedges' ? 1 : 0));
       if (ok) return true;
       if (dish.egg) eggMeals.pop();
-      usedNames.delete(dish.name);
+      if (dish.name !== 'Dal Chawal + Potato Wedges') usedNames.delete(dish.name);
       if (dish.name !== 'Dal Chawal + Potato Wedges') usedFamilies.delete(family);
     }
     return false;
