@@ -3,3 +3,14 @@
 .history-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.history-card-head h3{margin:0 0 14px}.history-delete{display:inline-flex;align-items:center;gap:6px;border:1px solid #eadbd5;background:#fff8f5;color:#a34d3d;border-radius:8px;padding:7px 10px;font-size:10px;cursor:pointer;white-space:nowrap;margin-bottom:12px}.history-delete:hover{background:#fcece6}
 
 .loading-screen{position:fixed;inset:0;z-index:9999;background:#f7f7f2;display:grid;place-items:center;padding:24px}.loading-card{text-align:center;background:#fff;border:1px solid #e8ebe4;border-radius:16px;padding:32px 26px;max-width:340px;width:100%;box-shadow:0 8px 30px #26352c0c}.loading-card h2{font-family:'Playfair Display',serif;font-size:22px;margin:14px 0 6px}.loading-card p{font-size:12px;color:#89938a;margin:0}.loading-spinner{width:30px;height:30px;border:3px solid #e5ebdf;border-top-color:#47765a;border-radius:50%;margin:auto;animation:household-spin .8s linear infinite}@keyframes household-spin{to{transform:rotate(360deg)}}
+
+/* Clear, actionable feedback when a complete menu cannot be generated. */
+.generation-error{margin:0 0 14px;padding:14px 16px;border:1px solid #e8c8bd;background:#fff8f5;border-radius:11px;color:#754236;font-size:12px;line-height:1.55}
+.generation-error-head{display:flex;align-items:center;gap:8px}
+.generation-error-head strong{flex:1}
+.generation-error-head button{border:0;background:transparent;color:#8b584c;font-size:10px;padding:5px}
+.generation-error ul{margin:8px 0 0;padding-left:27px}
+.generation-error li{margin:4px 0}
+.loading-error-icon{width:42px;height:42px;margin:0 auto 12px;border-radius:50%;display:grid;place-items:center;background:#fff0eb;color:#a34d3d}
+.loading-error-detail{margin-top:10px!important;font-size:10px!important;overflow-wrap:anywhere}
+.retry-button{margin:18px auto 0}
