@@ -364,7 +364,6 @@ export default function App() {
         title: 'Select groceries before generating a menu',
         details: ['Open the Groceries tab and select the core ingredients you have bought.']
       });
-      setTab('Groceries');
       return;
     }
     const result = makeMenu(state);
