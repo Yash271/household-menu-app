@@ -7,12 +7,24 @@ const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'
 const MEALS = ['Breakfast', 'Lunch', 'Dinner'];
 const STORE_KEY = 'household-menu-v1';
 
+function normalizeState(value) {
+  const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  return {
+    ...source,
+    groceries: Array.isArray(source.groceries) ? source.groceries : [],
+    menu: source.menu && typeof source.menu === 'object' ? source.menu : null,
+    history: Array.isArray(source.history) ? source.history : [],
+    skipped: source.skipped && typeof source.skipped === 'object' && !Array.isArray(source.skipped) ? source.skipped : {},
+    customGroceries: Array.isArray(source.customGroceries) ? source.customGroceries : [],
+    customDishes: Array.isArray(source.customDishes) ? source.customDishes : []
+  };
+}
 function readState() {
   try {
     const raw = localStorage.getItem(STORE_KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) return normalizeState(JSON.parse(raw));
   } catch {}
-  return { groceries: [], menu: null, history: [], skipped: {}, customGroceries: [], customDishes: [] };
+  return normalizeState({});
 }
 function pickRandom(list) {
   if (!list.length) return null;
@@ -110,9 +122,10 @@ function dishFamily(dish) {
     [/chilla/,'chilla'],[/paratha/,'paratha'],[/thepla/,'thepla'],[/sabudana/,'sabudana'],
     [/omelette/,'egg-breakfast'],[/^egg /,'egg-main'],[/dal chawal/,'dal-chawal'],
     [/pulao/,'pulao'],[/khichdi/,'khichdi'],[/paneer/,'paneer'],[/soya/,'soya'],
+    [/green moong/,'green-moong'],[/dal palak/,'dal'],
     [/bharta/,'baingan-bharta'],[/aloo (gobi)|gobi aloo/,'cauliflower-sabzi'],
     [/aloo matar/,'peas-sabzi'],[/aloo (capsicum|shimla mirch)/,'capsicum-sabzi'],
-    [/aloo methi|methi aloo/,'methi-sabzi'],[/aloo palak|palak aloo|spinach aloo|dal palak/,'spinach-based'],
+    [/aloo methi|methi aloo/,'methi-sabzi'],[/aloo palak|palak aloo|spinach aloo/,'spinach-based'],
     [/aloo beans|beans aloo/,'french-beans-sabzi'],[/aloo baingan|baingan aloo|baingan masala|bharwa baingan/,'baingan-sabzi'],
     [/aloo rassa/,'potato-rassa'],[/gawar/,'gawar-sabzi'],[/bhindi/,'bhindi'],[/cabbage/,'cabbage'],
     [/lauki/,'lauki'],[/turai/,'turai'],[/methi/,'methi-sabzi'],[/palak|spinach/,'spinach-based'],
@@ -152,8 +165,45 @@ function makeMenu(state) {
       return d;
     });
   };
+  if (!slots.length) {
+    return {error:{
+      title:'No meals are available to plan',
+      details:['Every meal is marked as skipped. Unskip at least one meal before generating the menu.']
+    }};
+  }
+
   const all=slots.map(slot=>({...slot,options:candidatesFor(slot)}));
-  if(all.some(x=>!x.options.length))return {error:'Some meal slots have no eligible dishes with the groceries selected. Remember to select Rice whenever you select a dinner dal, and add the core ingredients for more approved dishes or skip unavailable meals.'};
+  const emptySlots=all.filter(slot=>!slot.options.length);
+  if(emptySlots.length){
+    const explainSlot=slot=>{
+      const cats=slot.meal==='Breakfast'?['Breakfast']:slot.meal==='Lunch'?['Lunch – Vegetable dishes','Lunch – Paneer and protein','Lunch – Rice dishes']:['Dinner – Vegetable dishes','Dinner – Dal and pulses','Dinner – Paneer and special dishes','Dinner – Rice and special dinners'];
+      const possible=dishes.filter(d=>
+        cats.includes(d.category) &&
+        !(slot.meal==='Lunch'&&d.watery) &&
+        (!d.egg || (wantsEggs&&['Wednesday','Friday'].includes(slot.day)))
+      );
+      if(!possible.length){
+        return slot.meal==='Lunch'
+          ? `${slot.day} Lunch: no suitable approved non-watery lunch dish is available for this slot.`
+          : `${slot.day} ${slot.meal}: no approved dish is available for this meal category.`;
+      }
+      const suggestions=possible.map(d=>{
+        const missing=coreGroceries(d).filter(item=>!selected.has(item));
+        if(RICE_NEEDS_DAL.includes(d.name)&&!DAL_GROCERIES.some(item=>selected.has(item))) missing.push('one dal variety');
+        return {name:d.name,missing:[...new Set(missing)]};
+      }).sort((a,b)=>a.missing.length-b.missing.length);
+      const closest=suggestions.filter(option=>option.missing.length>0).slice(0,2);
+      if(!closest.length){
+        return `${slot.day} ${slot.meal}: the selected dishes conflict with another weekly rule.`;
+      }
+      return `${slot.day} ${slot.meal}: ${closest.map(option=>`${option.name} needs ${option.missing.join(' + ')}`).join('; ')}.`;
+    };
+    const details=emptySlots.slice(0,5).map(explainSlot);
+    if(emptySlots.length>5) details.push(`And ${emptySlots.length-5} more meal slot(s) have no eligible dishes.`);
+    details.push('Select the missing core groceries above or mark unavailable meals as skipped, then try again.');
+    return {error:{title:'Some meal slots have no eligible dishes',details}};
+  }
+
   const ordered=[...all].sort((a,b)=>a.options.length-b.options.length);
   const chosen=[];let visits=0;
   function search(i,names,families,greens,eggUsed,potatoDays,wedges){
@@ -183,7 +233,18 @@ function makeMenu(state) {
     }
     return false;
   }
-  if(!search(0,new Set(),new Set(),new Set(),false,new Set(),0))return {error:wantsEggs?'Could not build a complete menu using all 12 eggs in one Wednesday or Friday meal while following the no-repeat and potato-spacing rules. Review selected groceries or skipped meals and try again.':'Could not build a complete menu without repeating dish types or placing potato dishes too close together. Review skipped meals or selected groceries and try again.'};
+  if(!search(0,new Set(),new Set(),new Set(),false,new Set(),0)){
+    const details=[];
+    if(wantsEggs){
+      const hasEggSlot=all.some(slot=>slot.options.some(d=>d.egg));
+      details.push(hasEggSlot
+        ? 'All 12 eggs must be used in one Wednesday or Friday meal. That requirement could not fit alongside the other selected rules.'
+        : 'Eggs are selected, but no eligible Wednesday or Friday egg meal is available. Keep a suitable egg-meal slot open and select its core groceries.');
+    }
+    if(visits>500000) details.push('The generator reached its search limit while exploring combinations.');
+    details.push('The remaining meals cannot all be filled without repeating a dish family or placing potato dishes on consecutive days. Add more core groceries or skip a few additional meals.');
+    return {error:{title:'Could not build a complete menu with these rules',details}};
+  }
   const menu=Object.fromEntries(DAYS.map(day=>[day,Object.fromEntries(MEALS.map(meal=>[meal,null]))]));
   chosen.forEach(({day,meal,dish})=>menu[day][meal]=dish.egg?{...dish,eggCount:12}:dish);
   return {menu};
@@ -201,30 +262,63 @@ export default function App() {
   const [showSkip, setShowSkip] = useState(false);
   const [notice, setNotice] = useState(supabase ? 'Connecting to shared household data…' : 'Local preview — cloud not connected');
   const [cloudReady, setCloudReady] = useState(false);
+  const [cloudLoadError, setCloudLoadError] = useState('');
+  const [cloudRetry, setCloudRetry] = useState(0);
+  const [generationError, setGenerationError] = useState(null);
   const lastGroceryChangeAt = useRef(0);
   useEffect(() => {
     let active = true;
+    let channel = null;
+
     async function loadSharedState() {
-      if (!supabase) { setCloudReady(true); return; }
+      if (!supabase) {
+        setCloudReady(true);
+        return;
+      }
+
+      setCloudReady(false);
+      setCloudLoadError('');
+      setNotice('Connecting to shared household data…');
+
       const { data, error } = await supabase.from('household_state').select('payload').eq('id', 'main').maybeSingle();
       if (!active) return;
-      if (error) { setNotice('Cloud connection error'); setCloudReady(true); return; }
-      if (data?.payload && Object.keys(data.payload).length) setState(data.payload);
+
+      // Never enable cloud writes until the existing shared state has been read.
+      if (error) {
+        setCloudLoadError(error.message || 'The shared data could not be read.');
+        setNotice('Cloud read failed — saving is disabled');
+        return;
+      }
+
+      if (data?.payload && Object.keys(data.payload).length) {
+        setState(normalizeState(data.payload));
+      }
       setNotice('Shared cloud data connected');
       setCloudReady(true);
+
+      // Start live updates only after the initial read has succeeded.
+      channel = supabase.channel('household-menu-live')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'household_state', filter: 'id=eq.main' }, payload => {
+          if (payload.new?.payload) {
+            if (Date.now() - lastGroceryChangeAt.current < 1800) return;
+            const incoming = normalizeState(payload.new.payload);
+            setState(current => JSON.stringify(current) === JSON.stringify(incoming) ? current : incoming);
+            setNotice('Updated from another device');
+          }
+        })
+        .subscribe(status => {
+          if (active && (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT')) {
+            setNotice('Shared data loaded · live updates unavailable');
+          }
+        });
     }
+
     loadSharedState();
-    const channel = supabase?.channel('household-menu-live')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'household_state', filter: 'id=eq.main' }, payload => {
-        if (payload.new?.payload) {
-          // Ignore a stale cloud echo briefly after a local grocery tap.
-          if (Date.now() - lastGroceryChangeAt.current < 1800) return;
-          setState(current => JSON.stringify(current) === JSON.stringify(payload.new.payload) ? current : payload.new.payload);
-          setNotice('Updated from another device');
-        }
-      }).subscribe();
-    return () => { active = false; if (channel) supabase.removeChannel(channel); };
-  }, []);
+    return () => {
+      active = false;
+      if (channel) supabase?.removeChannel(channel);
+    };
+  }, [cloudRetry]);
   useEffect(() => {
     localStorage.setItem(STORE_KEY, JSON.stringify(state));
     if (!cloudReady || !supabase) return;
@@ -249,6 +343,7 @@ export default function App() {
 
   function toggleGrocery(name) {
     lastGroceryChangeAt.current = Date.now();
+    setGenerationError(null);
     setState(s => ({ ...s, groceries: (s.groceries || []).includes(name) ? s.groceries.filter(x => x !== name) : [...(s.groceries || []), name] }));
   }
   function deleteHistoryItem(historyIndex) {
@@ -263,14 +358,19 @@ export default function App() {
     setNewItem('');
   }
   function generate() {
+    setGenerationError(null);
     if (!state.groceries?.length) {
-      setNotice('Select your groceries before generating a menu');
+      setGenerationError({
+        title: 'Select groceries before generating a menu',
+        details: ['Open the Groceries tab and select the core ingredients you have bought.']
+      });
       setTab('Groceries');
       return;
     }
     const result = makeMenu(state);
     if (result.error) {
-      setNotice(result.error);
+      setGenerationError(result.error);
+      setNotice('Menu generation needs attention');
       return;
     }
     const entry = state.menu ? [...state.history, { date: dateLabel(), menu: state.menu }] : state.history;
@@ -279,6 +379,7 @@ export default function App() {
     setTab('Menu');
   }
   function toggleSkip(day, meal) {
+    setGenerationError(null);
     setState(s => ({ ...s, skipped: { ...s.skipped, [day]: { ...s.skipped?.[day], [meal]: !s.skipped?.[day]?.[meal] } } }));
   }
   function clearWeek() {
@@ -286,7 +387,19 @@ export default function App() {
     setState(s => ({ ...s, menu: null }));
   }
 
-  if (!cloudReady) return <div className="loading-screen"><div className="loading-card"><div className="loading-spinner"/><h2>Loading household menu</h2><p>Connecting to shared data. Please wait…</p></div></div>;
+  if (!cloudReady) return <div className="loading-screen"><div className="loading-card">
+    {cloudLoadError ? <>
+      <div className="loading-error-icon"><AlertCircle size={24}/></div>
+      <h2>Couldn't load shared data</h2>
+      <p>The household menu could not be read from the cloud. To protect everyone's menu, editing and cloud saving are paused until the connection succeeds.</p>
+      <p className="loading-error-detail">{cloudLoadError}</p>
+      <button className="primary retry-button" onClick={() => setCloudRetry(value => value + 1)}>Retry connection</button>
+    </> : <>
+      <div className="loading-spinner"/>
+      <h2>Loading household menu</h2>
+      <p>Connecting to shared data. Please wait…</p>
+    </>}
+  </div></div>;
 
   return <div className="app-shell">
     <header className="topbar">
@@ -306,6 +419,10 @@ export default function App() {
 
       {tab === 'Menu' && <section className="content">
         <div className="section-head"><div><p className="eyebrow">MONDAY — SATURDAY</p><h2>Weekly menu</h2><p className="muted">18 meal slots · no repeated dishes or dish families</p></div><button className="primary" onClick={generate}><Shuffle size={16}/> Generate menu</button></div>
+        {generationError && <div className="generation-error" role="alert">
+          <div className="generation-error-head"><AlertCircle size={18}/><strong>{generationError.title}</strong><button onClick={() => setGenerationError(null)} aria-label="Dismiss error">Dismiss</button></div>
+          <ul>{generationError.details.map((detail, index) => <li key={index}>{detail}</li>)}</ul>
+        </div>}
         <div className="rule-note"><AlertCircle size={17}/><span>All 12 eggs are used in one Wednesday or Friday meal. Every dal is served with rice, and rice dishes are served with dal. Potato dishes appear at most once per day, with a full day between potato days. Pulao and fried rice can stand alone. Dal Chawal + Potato Wedges may appear up to three times.</span></div>
         <div className="skip-tools"><button className="text-button" onClick={() => setShowSkip(!showSkip)}><ChevronDown size={15}/> {showSkip ? 'Hide cook availability' : 'Cook unavailable? Skip a meal'}</button>{state.menu && <button className="text-button muted" onClick={clearWeek}>Clear menu</button>}</div>
         {showSkip && <div className="skip-panel"><p className="muted small">Select meals the cook will miss. These slots will be left empty when you generate the menu.</p>{DAYS.map(day => <div className="skip-day" key={day}><strong>{day}</strong>{MEALS.map(meal => <label key={meal}><input type="checkbox" checked={!!state.skipped?.[day]?.[meal]} onChange={() => toggleSkip(day,meal)}/>{meal}</label>)}</div>)}</div>}
