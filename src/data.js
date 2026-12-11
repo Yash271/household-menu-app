@@ -7,8 +7,30 @@ const rows = [
 ['Lunch – Paneer and protein','Paneer Bhurji|Kadai Paneer|Paneer Masala|Paneer Matar|Palak Paneer|Paneer Methi|Soya Aloo|Mixed Sprouts Sabzi|Matki Usal|Moong Usal|Kala Chana Sukha|Chana Masala|Chole|Rajma Masala|Lobia Masala|White Peas Masala|Haricot Beans Masala|Dry Kala Chana Masala|Matki Masala|Green Moong Masala'],
 ['Lunch – Rice dishes',''],
 ['Dinner – Vegetable dishes','Aloo Rassa|Aloo Matar Rassa|Aloo Baingan|Aloo Palak|Aloo Gobi|Baingan Bharta|Baingan Masala|Bharwa Baingan|Lauki Sabzi|Lauki Chana Dal|Turai Sabzi|Gobi Masala|Gobi Matar|Bhindi Masala|Bhindi Fry|Cabbage Masala|Cabbage Peas|Mixed Vegetable Curry|Vegetable Korma|Capsicum Masala'],
-['Dinner – Dal and pulses','Dal Fry|Dal Palak|Toor Dal|Moong Dal|Masoor Dal|Chana Dal|Mixed Dal|Dal Makhani|Kala Chana Curry|Matki Usal|Moong Usal|Sprouts Curry|Rajma Masala|Chole|Lobia Curry|White Peas Curry|Haricot Beans Curry|Green Moong Curry|Soya Chunk Curry'],
+['Dinner – Dal and pulses','Dal Fry|Dal Palak|Toor Dal|Moong Dal|Masoor Dal|Chana Dal|Mixed Dal|Dal Makhani|Kala Chana Curry|Matki Usal|Moong Usal|Sprouts Curry|Rajma Masala|Chole|Lobia Curry|White Peas Curry|Haricot Beans Curry|Soya Chunk Curry'],
 ['Dinner – Paneer and special dishes','Paneer Bhurji|Paneer Butter Masala|Paneer Masala|Kadai Paneer|Paneer Matar|Palak Paneer|Paneer Capsicum|Paneer Tikka Masala|Soya Chunk Masala|Soya Keema|Egg Curry|Egg Bhurji|Egg Masala'],
 ['Dinner – Rice and special dinners','Dal Chawal + Potato Wedges|Vegetable Pulao|Peas Pulao|Jeera Rice|Masala Rice|Tomato Rice|Masala Khichdi|Vegetable Fried Rice']
 ];
-export const DISHES = rows.flatMap(([category, names]) => names ? names.split('|').filter(Boolean).map(name => ({category,name,egg:/^Egg /.test(name),watery:false})) : []);
+// Mark dishes whose usual preparation is too liquid for a lunch tiffin.
+ // Dry-style preparations (such as the explicitly listed Lauki Chana Dal) stay eligible.
+const WATERY_DISHES = new Set([
+  'Aloo Rassa',
+  'Aloo Matar Rassa',
+  'Dal Fry',
+  'Dal Palak',
+  'Toor Dal',
+  'Moong Dal',
+  'Masoor Dal',
+  'Chana Dal',
+  'Mixed Dal',
+  'Dal Makhani',
+  'Lauki Chana Dal',
+  'Dal Chawal + Potato Wedges'
+]);
+
+export const DISHES = rows.flatMap(([category, names]) => names ? names.split('|').filter(Boolean).map(name => ({
+  category,
+  name,
+  egg:/^Egg /.test(name),
+  watery:WATERY_DISHES.has(name)
+})) : []);
