@@ -16,6 +16,7 @@ function normalizeState(value) {
     history: Array.isArray(source.history) ? source.history : [],
     skipped: source.skipped && typeof source.skipped === 'object' && !Array.isArray(source.skipped) ? source.skipped : {},
     customGroceries: Array.isArray(source.customGroceries) ? source.customGroceries : [],
+    leftoverCandidates: Array.isArray(source.leftoverCandidates) ? source.leftoverCandidates : [],
     customDishes: Array.isArray(source.customDishes) ? source.customDishes : []
   };
 }
@@ -115,6 +116,7 @@ function coreGroceries(dish) {
 }
 
 const PERISHABLE_LEAFY = ['Spinach', 'Fenugreek leaves (Methi)', 'Dill leaves (Shepu)', 'Amaranth leaves'];
+const NON_CARRY_FORWARD = new Set(['Eggs', ...PERISHABLE_LEAFY]);
 function dishFamily(dish) {
   const n = dish.name.toLowerCase();
   const rules = [
@@ -373,7 +375,7 @@ export default function App() {
       return;
     }
     const entry = state.menu ? [...state.history, { date: dateLabel(), menu: state.menu }] : state.history;
-    setState(s => ({ ...s, menu: result.menu, history: entry, groceries: [], skipped: {} }));
+    setState(s => ({ ...s, menu: result.menu, history: entry, leftoverCandidates: (s.groceries || []).filter(name => !NON_CARRY_FORWARD.has(name)), groceries: [], skipped: {} }));
     setNotice('New menu generated · selected groceries and cook skips cleared');
     setTab('Menu');
   }
@@ -432,6 +434,7 @@ export default function App() {
       {tab === 'Groceries' && <section className="content">
         <div className="section-head"><div><p className="eyebrow">WEEKLY SHOPPING</p><h2>Grocery list</h2><p className="muted">{chosen.size} selected · reselect any unused items next week</p></div></div>
         <div className="add-row"><input value={newItem} onChange={e=>setNewItem(e.target.value)} onKeyDown={e=>e.key==='Enter'&&addGrocery()} placeholder="Add an occasional grocery item"/><button className="icon-button" onClick={addGrocery}><Plus size={18}/></button></div>
+        {state.leftoverCandidates.length > 0 && <div className="leftover-box"><div className="leftover-head"><div><h3>Still have from last week?</h3><p className="muted small">Select items that are still available. Eggs and leafy vegetables are not carried forward.</p></div><button className="text-button" onClick={()=>setState(s=>({...s,leftoverCandidates:[]}))}>Clear</button></div><div className="leftover-list">{state.leftoverCandidates.map(name=><div className="leftover-item" key={name}><span>{name}</span><div><button className={chosen.has(name)?'leftover-added':'leftover-add'} onClick={()=>{if(!chosen.has(name))toggleGrocery(name);}}>{chosen.has(name)?'Added':'Add'}</button><button className="leftover-remove" onClick={()=>setState(s=>({...s,leftoverCandidates:s.leftoverCandidates.filter(x=>x!==name)}))}>Not left</button></div></div>)}</div></div>}
         <input className="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search groceries…"/>
         {Object.entries(groceryGroups).map(([group,items]) => {const visible=items.filter(n=>filteredGroceries.includes(n));return visible.length ? <div className="grocery-group" key={group}><h3>{group}</h3><div className="grocery-grid">{visible.map(name=><button key={name} onClick={()=>toggleGrocery(name)} className={chosen.has(name)?'grocery-chip selected':'grocery-chip'}>{chosen.has(name)?<Check size={14}/>:<Plus size={14}/>} {name}</button>)}</div></div>:null})}
         {filteredGroceries.filter(n=>state.customGroceries.includes(n)).map(name=><button key={name} onClick={()=>toggleGrocery(name)} className={chosen.has(name)?'grocery-chip selected':'grocery-chip'}>{chosen.has(name)?<Check size={14}/>:<Plus size={14}/>} {name}</button>)}
