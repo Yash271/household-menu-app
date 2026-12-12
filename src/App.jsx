@@ -7,16 +7,28 @@ const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'
 const MEALS = ['Breakfast', 'Lunch', 'Dinner'];
 const STORE_KEY = 'household-menu-v1';
 
+const PANTRY_INGREDIENTS = new Set([
+  'Potato',
+  'Onion',
+  'Tomato',
+  'Ginger',
+  'Garlic',
+  'Lemon',
+  'Green chilli',
+  'Rice',
+  'Wheat flour (Atta)'
+]);
+
 function normalizeState(value) {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   return {
     ...source,
-    groceries: Array.isArray(source.groceries) ? source.groceries : [],
+    groceries: Array.isArray(source.groceries) ? source.groceries.filter(item => !PANTRY_INGREDIENTS.has(item)) : [],
     menu: source.menu && typeof source.menu === 'object' ? source.menu : null,
     history: Array.isArray(source.history) ? source.history : [],
     skipped: source.skipped && typeof source.skipped === 'object' && !Array.isArray(source.skipped) ? source.skipped : {},
-    customGroceries: Array.isArray(source.customGroceries) ? source.customGroceries : [],
-    leftoverCandidates: Array.isArray(source.leftoverCandidates) ? source.leftoverCandidates : [],
+    customGroceries: Array.isArray(source.customGroceries) ? source.customGroceries.filter(item => !PANTRY_INGREDIENTS.has(item)) : [],
+    leftoverCandidates: Array.isArray(source.leftoverCandidates) ? source.leftoverCandidates.filter(item => !PANTRY_INGREDIENTS.has(item)) : [],
     customDishes: Array.isArray(source.customDishes) ? source.customDishes : []
   };
 }
@@ -109,10 +121,11 @@ function baseCoreGroceries(dish) {
 function coreGroceries(dish) {
   const required = baseCoreGroceries(dish);
   const name = dish.name.toLowerCase();
-  if (dish.category !== 'Breakfast' && name.includes('dal') && !name.includes('dal chawal')) {
-    return [...new Set([...required, 'Rice'])];
-  }
-  return required;
+  const allRequired = dish.category !== 'Breakfast' && name.includes('dal') && !name.includes('dal chawal')
+    ? [...required, 'Rice']
+    : required;
+  // Pantry ingredients are always available and never need weekly selection.
+  return [...new Set(allRequired)].filter(item => !PANTRY_INGREDIENTS.has(item));
 }
 
 const PERISHABLE_LEAFY = ['Spinach', 'Fenugreek leaves (Methi)', 'Dill leaves (Shepu)', 'Amaranth leaves'];
