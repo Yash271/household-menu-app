@@ -381,7 +381,7 @@ export default function App() {
   const [cloudRetry, setCloudRetry] = useState(0);
   const [generationError, setGenerationError] = useState(null);
   const [isGenerating, setIsGenerating] = useState(false);
-  const [generationProgress, setGenerationProgress] = useState({checked:0,limit:1500000});
+  const [generationProgress, setGenerationProgress] = useState({checked:0,limit:1440});
   const lastGroceryChangeAt = useRef(0);
   useEffect(() => {
     let active = true;
