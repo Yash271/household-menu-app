@@ -353,19 +353,19 @@ async function makeMenu(state, onProgress = () => {}) {
       }).sort((a,b)=>b.score-a.score);
       // Randomly choose among the strongest few candidates to keep reshuffling varied.
       const pool=scored.slice(0,Math.min(3,scored.length));
-      const selected=pool[Math.floor(Math.random()*pool.length)].dish;
-      const special=selected.name.startsWith('Dal Chawal + Potato Wedges');
-      const ingredients=allocationIngredients(selected);
+      const selectedDish=pool[Math.floor(Math.random()*pool.length)].dish;
+      const special=selectedDish.name.startsWith('Dal Chawal + Potato Wedges');
+      const ingredients=allocationIngredients(selectedDish);
       ingredients.forEach(item=>{if(PERISHABLE_INGREDIENTS.has(item))usedIngredients.add(item);});
-      names.add(selected.name);
-      const familyKey=['lobia','rajma','kala-chana','chole','white-peas','haricot','matki','moong-usal','green-moong','sprouts'].includes(dishFamily(selected)) ? dishFamily(selected) : null;
+      names.add(selectedDish.name);
+      const familyKey=['lobia','rajma','kala-chana','chole','white-peas','haricot','matki','moong-usal','green-moong','sprouts'].includes(dishFamily(selectedDish)) ? dishFamily(selectedDish) : null;
       if(familyKey)families.add(familyKey);
-      if(isAlooDish(selected))potatoDays.add(DAYS.indexOf(slot.day));
-      if(isDalRiceDish(selected)&&!special)dalRiceDays.add(DAYS.indexOf(slot.day));
+      if(isAlooDish(selectedDish))potatoDays.add(DAYS.indexOf(slot.day));
+      if(isDalRiceDish(selectedDish)&&!special)dalRiceDays.add(DAYS.indexOf(slot.day));
       if(special)wedges++;
-      const selectedFamily=dishFamily(selected);
-      if(['lobia','rajma','kala-chana','chole','white-peas','haricot','matki','moong-usal','green-moong','sprouts'].includes(selectedFamily) || /dal|chana|beans|usal|sprouts|moong|rajma|lobia|peas curry/i.test(selected.name))pulseMeals++;
-      trial.push({...slot,dish:selected});
+      const selectedFamily=dishFamily(selectedDish);
+      if(['lobia','rajma','kala-chana','chole','white-peas','haricot','matki','moong-usal','green-moong','sprouts'].includes(selectedFamily) || /dal|chana|beans|usal|sprouts|moong|rajma|lobia|peas curry/i.test(selectedDish.name))pulseMeals++;
+      trial.push({...slot,dish:selectedDish});
     }
     if(!failed && !remaining.length && [...requiredIngredients].every(item=>usedIngredients.has(item))){
       chosen=trial;
