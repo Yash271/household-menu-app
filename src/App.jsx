@@ -137,7 +137,9 @@ function dishFamily(dish) {
     [/chilla/,'chilla'],[/paratha/,'paratha'],[/thepla/,'thepla'],[/sabudana/,'sabudana'],
     [/omelette/,'egg-breakfast'],[/^egg /,'egg-main'],[/dal chawal/,'dal-chawal'],
     [/pulao/,'pulao'],[/khichdi/,'khichdi'],[/paneer/,'paneer'],[/soya/,'soya'],
-    [/green moong/,'green-moong'],[/dal palak/,'dal'],
+    [/green moong/,'green-moong'],[/dal palak|toor dal|dal fry/,'toor-dal'],
+    [/moong dal/,'moong-dal'],[/masoor dal/,'masoor-dal'],[/chana dal/,'chana-dal'],
+    [/mixed dal/,'panchmel-dal'],[/dal makhani/,'dal-makhani'],
     [/bharta/,'baingan-bharta'],[/aloo (gobi)|gobi aloo/,'cauliflower-sabzi'],
     [/aloo matar/,'peas-sabzi'],[/aloo (capsicum|shimla mirch)/,'capsicum-sabzi'],
     [/aloo methi|methi aloo/,'methi-sabzi'],[/aloo palak|palak aloo|spinach aloo/,'spinach-based'],
@@ -147,7 +149,6 @@ function dishFamily(dish) {
     [/gobi/,'cauliflower-sabzi'],[/capsicum/,'capsicum-sabzi'],[/matki/,'matki'],[/moong usal/,'moong-usal'],
     [/sprouts/,'sprouts'],[/kala chana/,'kala-chana'],[/chole|chana masala/,'chole'],[/rajma/,'rajma'],
     [/lobia/,'lobia'],[/white peas/,'white-peas'],[/haricot/,'haricot'],
-    [/dal fry|toor dal|moong dal|masoor dal|chana dal|mixed dal|dal palak|dal makhani/,'dal'],
     [/jeera rice|masala rice|tomato rice/,'rice-with-dal']
   ];
   return rules.find(([pattern])=>pattern.test(n))?.[1]||dish.name;
@@ -261,11 +262,9 @@ function makeMenu(state) {
     let nextIndex=-1;
     let nextOptions=null;
     const ingredientCoverage=new Map();
-    const viableBySlot=[];
     for(let index=0;index<remaining.length;index++){
       const options=getValidOptions(remaining[index],names,families,greens,usedIngredients,eggUsed,potatoDays,wedges);
       if(!options.length)return false;
-      viableBySlot.push(options);
       if(nextOptions===null||options.length<nextOptions.length){
         nextIndex=index;
         nextOptions=options;
@@ -330,7 +329,7 @@ function makeMenu(state) {
         ? 'All 12 eggs must be used in one Wednesday or Friday meal. That requirement could not fit alongside the other selected rules.'
         : 'Eggs are selected, but no eligible Wednesday or Friday egg meal is available. Keep a suitable egg-meal slot open and select its core groceries.');
     }
-    if(visits>500000) details.push('The generator reached its search limit while exploring combinations.');
+    if(visits>SEARCH_LIMIT) details.push('The generator reached its search limit while exploring combinations.');
     details.push('The menu could not use every selected core grocery exactly once without reusing an ingredient, repeating a dish family, or placing potato dishes on consecutive days. Adjust the selected groceries or skip a few meals.');
     return {error:{title:'Could not build a complete menu with these rules',details}};
   }
