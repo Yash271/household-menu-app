@@ -315,9 +315,9 @@ function makeMenu(state) {
       if(!special){nextNames.add(d.name);nextFamilies.add(family);}
       const nextPotatoDays=new Set(potatoDays);
       if(aloo)nextPotatoDays.add(dayIndex);
-      chosen[nextIndex]={...slot,dish:d};
+      chosen.push({...slot,dish:d});
       if(search(nextRemaining,nextNames,nextFamilies,nextGreens,nextUsedIngredients,eggUsed||d.egg,nextPotatoDays,wedges+(special?1:0)))return true;
-      chosen[nextIndex]=undefined;
+      chosen.pop();
       if(visits>SEARCH_LIMIT)return false;
     }
     return false;
