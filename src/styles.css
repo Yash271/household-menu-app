@@ -26,3 +26,11 @@
 .generation-progress-fill{height:100%;border-radius:99px;background:#64856c;transition:width .2s ease}
 .generation-progress p{margin:9px 0 0;color:#66756a;font-size:13px}
 .primary:disabled{opacity:.65;cursor:wait}
+
+/* Menu actions and preparation reminders. */
+.menu-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.secondary-action{border:1px solid #dce5dc;background:#fff;color:#42664e;border-radius:10px;padding:11px 14px;font-weight:600;font-size:12px;display:flex;align-items:center;gap:7px}
+.secondary-action:hover{background:#f0f4ee}
+.secondary-action:disabled{opacity:.65;cursor:wait}
+.soak-note{display:block;margin-top:4px;color:#8a7652;font-size:10px;line-height:1.4;font-weight:500}
+@media(max-width:700px){.menu-actions{width:100%}.menu-actions button{flex:1;justify-content:center}}
