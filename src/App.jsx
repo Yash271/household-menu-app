@@ -261,19 +261,16 @@ async function makeMenu(state, onProgress = () => {}) {
     return {error:{title:'Some meal slots have no eligible dishes',details}};
   }
 
-  const chosen=[];
-  let visits=0;
-  const SEARCH_LIMIT=1500000;
   const isDalRiceDish = dish => Boolean(dish.dalRiceCombo || dish.riceDalCombo || /^Dal Chawal/i.test(dish.name));
   const MAX_DAL_RICE_MEALS_PER_WEEK = 2;
-  function getValidOptions(slot,names,families,greens,usedIngredients,eggUsed,potatoDays,wedges,dalRiceDays) {
+  function getValidOptions(slot,names,families,usedIngredients,potatoDays,wedges,dalRiceDays) {
     const dayIndex=DAYS.indexOf(slot.day);
     return slot.options.filter(d=>{
       const special=d.name.startsWith('Dal Chawal + Potato Wedges');
       const aloo=isAlooDish(d);
       const alooConflict=aloo&&[...potatoDays].some(previousDay=>Math.abs(previousDay-dayIndex)<=1);
       const ingredients=allocationIngredients(d);
-      const familyKey = ['lobia','rajma','kala-chana','chole','white-peas','haricot','matki','moong-usal','green-moong','sprouts'].includes(dishFamily(d)) ? dishFamily(d) : null;
+      const familyKey=['lobia','rajma','kala-chana','chole','white-peas','haricot','matki','moong-usal','green-moong','sprouts'].includes(dishFamily(d)) ? dishFamily(d) : null;
       const dalRice=isDalRiceDish(d) && !special;
       const dalRiceConflict=dalRice&&([...dalRiceDays].some(previousDay=>Math.abs(previousDay-dayIndex)<=1)||dalRiceDays.size>=MAX_DAL_RICE_MEALS_PER_WEEK);
       return !dalRiceConflict && (!familyKey || !families.has(familyKey)) && (special?wedges<3:!names.has(d.name)) &&
@@ -282,88 +279,85 @@ async function makeMenu(state, onProgress = () => {}) {
         !alooConflict;
     });
   }
-  async function search(remaining,names,families,greens,usedIngredients,eggUsed,potatoDays,wedges,dalRiceDays){
-    visits++;
-    if(visits>SEARCH_LIMIT)return false;
-    if(visits===1 || visits%500===0) {
-      onProgress({checked:visits,limit:SEARCH_LIMIT});
-      await new Promise(resolve=>setTimeout(resolve,0));
-    }
-    if(!remaining.length) {
-      return [...requiredIngredients].every(item=>usedIngredients.has(item));
-    }
 
-    // Recalculate eligible choices at each step and choose the tightest remaining meal slot.
-    // This dynamic minimum-remaining-values strategy avoids exploring large, unproductive branches.
-    let nextIndex=-1;
-    let nextOptions=null;
-    const ingredientCoverage=new Map();
-    for(let index=0;index<remaining.length;index++){
-      const options=getValidOptions(remaining[index],names,families,greens,usedIngredients,eggUsed,potatoDays,wedges,dalRiceDays);
-      if(!options.length)return false;
-      if(nextOptions===null||options.length<nextOptions.length){
-        nextIndex=index;
-        nextOptions=options;
+  // Use bounded randomized construction rather than deep backtracking through
+  // hundreds of thousands of combinations. Each restart builds one complete menu
+  // greedily, prioritising scarce ingredients and the tightest meal slot.
+  const MAX_MENU_ATTEMPTS=80;
+  let chosen=null;
+  let visits=0;
+  for(let attempt=0;attempt<MAX_MENU_ATTEMPTS && !chosen;attempt++){
+    const trial=[];
+    const remaining=[...all];
+    const names=new Set();
+    const families=new Set();
+    const usedIngredients=new Set();
+    const potatoDays=new Set();
+    const dalRiceDays=new Set();
+    let wedges=0;
+    let failed=false;
+
+    while(remaining.length){
+      visits++;
+      if(visits===1 || visits%10===0){
+        onProgress({checked:visits,limit:MAX_MENU_ATTEMPTS*all.length});
+        await new Promise(resolve=>setTimeout(resolve,0));
       }
-      for(const dish of options){
-        for(const ingredient of allocationIngredients(dish,usedIngredients)){
-          if(requiredIngredients.has(ingredient)&&!usedIngredients.has(ingredient)){
-            ingredientCoverage.set(ingredient,(ingredientCoverage.get(ingredient)||0)+1);
+      let nextIndex=-1;
+      let nextOptions=null;
+      const ingredientCoverage=new Map();
+      for(let index=0;index<remaining.length;index++){
+        const options=getValidOptions(remaining[index],names,families,usedIngredients,potatoDays,wedges,dalRiceDays);
+        if(!options.length){failed=true;break;}
+        if(nextOptions===null || options.length<nextOptions.length){
+          nextIndex=index;
+          nextOptions=options;
+        }
+        for(const dish of options){
+          for(const ingredient of allocationIngredients(dish)){
+            if(requiredIngredients.has(ingredient)&&!usedIngredients.has(ingredient)){
+              ingredientCoverage.set(ingredient,(ingredientCoverage.get(ingredient)||0)+1);
+            }
           }
         }
       }
-    }
+      if(failed)break;
+      if([...requiredIngredients].some(item=>!usedIngredients.has(item)&&!ingredientCoverage.has(item))){
+        failed=true;
+        break;
+      }
 
-    // Forward-check: every still-required grocery must remain reachable in at least one open slot.
-    for(const ingredient of requiredIngredients){
-      if(!usedIngredients.has(ingredient)&&!ingredientCoverage.has(ingredient))return false;
-    }
-
-    const slot=remaining[nextIndex];
-    const options=shuffleList(nextOptions).sort((a,b)=>{
-      const rarityScore=d=>{
+      const slot=remaining.splice(nextIndex,1)[0];
+      const scored=shuffleList(nextOptions).map(d=>{
         const ingredients=allocationIngredients(d);
-        return ingredients.reduce((score,item)=>{
+        const rarity=ingredients.reduce((score,item)=>{
           if(!requiredIngredients.has(item)||usedIngredients.has(item))return score;
           return score+1/(ingredientCoverage.get(item)||1);
         },0);
-      };
-      const leafyScore=d=>allocationIngredients(d,usedIngredients).reduce((score,item)=>score+(leafy.includes(item)&&!greens.has(item)?4:0),0);
-      return (rarityScore(b)+leafyScore(b)+(b.egg&&wantsEggs&&!eggUsed?100:0))-
-        (rarityScore(a)+leafyScore(a)+(a.egg&&wantsEggs&&!eggUsed?100:0));
-    });
-    const nextRemaining=remaining.filter((_,index)=>index!==nextIndex);
-    const dayIndex=DAYS.indexOf(slot.day);
-    for(const d of options){
-      const special=d.name.startsWith('Dal Chawal + Potato Wedges');
-      const aloo=isAlooDish(d);
-      const ingredients=allocationIngredients(d);
-      const nextUsedIngredients=new Set(usedIngredients);
-      const nextGreens=new Set(greens);
-      ingredients.forEach(item=>{
-        if(PERISHABLE_INGREDIENTS.has(item)) nextUsedIngredients.add(item);
-        if(leafy.includes(item))nextGreens.add(item);
-      });
-      const nextNames=new Set(names);
-      if(!special) nextNames.add(d.name);
-      const nextFamilies=new Set(families);
-      const familyKey=['lobia','rajma','kala-chana','chole','white-peas','haricot','matki','moong-usal','green-moong','sprouts'].includes(dishFamily(d)) ? dishFamily(d) : null;
-      if(familyKey) nextFamilies.add(familyKey);
-      const nextPotatoDays=new Set(potatoDays);
-      if(aloo)nextPotatoDays.add(dayIndex);
-      const nextDalRiceDays=new Set(dalRiceDays);
-      if(isDalRiceDish(d) && !special)nextDalRiceDays.add(dayIndex);
-      chosen.push({...slot,dish:d});
-      if(await search(nextRemaining,nextNames,nextFamilies,nextGreens,nextUsedIngredients,eggUsed||d.egg,nextPotatoDays,wedges+(special?1:0),nextDalRiceDays))return true;
-      chosen.pop();
-      if(visits>SEARCH_LIMIT)return false;
+        const leafyScore=ingredients.reduce((score,item)=>score+(leafy.includes(item)&&!usedIngredients.has(item)?4:0),0);
+        const eggScore=d.egg&&wantsEggs&&!usedIngredients.has('Eggs')?100:0;
+        return {dish:d,score:rarity+leafyScore+eggScore+Math.random()*0.35};
+      }).sort((a,b)=>b.score-a.score);
+      // Randomly choose among the strongest few candidates to keep reshuffling varied.
+      const pool=scored.slice(0,Math.min(3,scored.length));
+      const selected=pool[Math.floor(Math.random()*pool.length)].dish;
+      const special=selected.name.startsWith('Dal Chawal + Potato Wedges');
+      const ingredients=allocationIngredients(selected);
+      ingredients.forEach(item=>{if(PERISHABLE_INGREDIENTS.has(item))usedIngredients.add(item);});
+      names.add(selected.name);
+      const familyKey=['lobia','rajma','kala-chana','chole','white-peas','haricot','matki','moong-usal','green-moon','sprouts'].includes(dishFamily(selected)) ? dishFamily(selected) : null;
+      if(familyKey)families.add(familyKey);
+      if(isAlooDish(selected))potatoDays.add(DAYS.indexOf(slot.day));
+      if(isDalRiceDish(selected)&&!special)dalRiceDays.add(DAYS.indexOf(slot.day));
+      if(special)wedges++;
+      trial.push({...slot,dish:selected});
     }
-    return false;
+    if(!failed && !remaining.length && [...requiredIngredients].every(item=>usedIngredients.has(item))){
+      chosen=trial;
+    }
   }
-  if(!await search(all,new Set(),new Set(),new Set(),new Set(),false,new Set(),0,new Set())){
-    const details=[];
-    if(visits>SEARCH_LIMIT) details.push('The generator reached its search limit while exploring combinations.');
-    details.push('The menu could not fit all selected perishables into the available meal slots while respecting ingredient and potato spacing rules. Try skipping fewer meals or selecting fewer perishables.');
+  if(!chosen){
+    const details=['The generator tried a limited number of quick menu builds but could not fit all selected perishables while respecting ingredient and spacing rules. Try reshuffling, skipping fewer meals, or selecting fewer perishables.'];
     return {error:{title:'Could not build a complete menu with these rules',details}};
   }
   const menu=Object.fromEntries(DAYS.map(day=>[day,Object.fromEntries(MEALS.map(meal=>[meal,null]))]));
@@ -490,7 +484,7 @@ export default function App() {
       return;
     }
     setIsGenerating(true);
-    setGenerationProgress({checked:0,limit:1500000});
+    setGenerationProgress({checked:0,limit:1440});
     let result;
     try {
       result = await makeMenu(state, setGenerationProgress);
@@ -580,9 +574,9 @@ export default function App() {
       {tab === 'Menu' && <section className="content">
         <div className="section-head"><div><p className="eyebrow">MONDAY — SATURDAY</p><h2>Weekly menu</h2><p className="muted">18 meal slots · no repeated exact dishes</p></div><div className="menu-actions">{state.menu && state.menuGroceries?.length > 0 && <button className="secondary-action" onClick={reshuffle} disabled={isGenerating}>{isGenerating ? 'Reshuffling…' : <><Shuffle size={15}/> Reshuffle menu</>}</button>}<button className="primary" onClick={generate} disabled={isGenerating}>{isGenerating ? 'Creating menu…' : <><Shuffle size={16}/> Generate menu</>}</button></div></div>
         {isGenerating && <div className="generation-progress" role="status" aria-live="polite">
-          <div className="generation-progress-title"><strong>Creating your weekly menu</strong><span>{generationProgress.checked.toLocaleString('en-IN')} combinations checked</span></div>
+          <div className="generation-progress-title"><strong>Creating your weekly menu</strong><span>{generationProgress.checked.toLocaleString('en-IN')} menu steps checked</span></div>
           <div className="generation-progress-track"><div className="generation-progress-fill" style={{width:(Math.min(100,(generationProgress.checked/generationProgress.limit)*100))+'%'}}/></div>
-          <p>Searching for a menu that fits your groceries and weekly rules…</p>
+          <p>Trying a small number of quick menu builds…</p>
         </div>}
         {generationError && <div className="generation-error" role="alert">
           <div className="generation-error-head"><AlertCircle size={18}/><strong>{generationError.title}</strong><button onClick={() => setGenerationError(null)} aria-label="Dismiss error">Dismiss</button></div>
