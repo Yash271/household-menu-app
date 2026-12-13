@@ -158,14 +158,37 @@ const RICE_NEEDS_DAL=['Jeera Rice','Masala Rice','Tomato Rice'];
 function isAlooDish(dish) {
   return /aloo|potato/i.test(dish.name) || baseCoreGroceries(dish).includes('Potato');
 }
-// Perishables are prioritised, but every selected egg is served together in one meal.
+// Each selected core grocery is allocated to one dish only; every selected core grocery with an approved recipe must be used during the week.
 function makeMenu(state) {
   const selected=new Set(state.groceries||[]);
   const leafy=PERISHABLE_LEAFY.filter(x=>selected.has(x));
   const wantsEggs=selected.has('Eggs');
+  const allocationIngredients = dish => {
+    const ingredients = coreGroceries(dish);
+    if (dish.riceDalCombo) {
+      const accompanyingDal = DAL_GROCERIES.find(item => selected.has(item));
+      if (accompanyingDal) ingredients.push(accompanyingDal);
+    }
+    return [...new Set(ingredients)];
+  };
+  // Only ingredients used as core requirements by approved/custom recipes are allocated.
+  // Optional garnishes and pantry staples are not treated as separate portions.
+  const slots=[];
   const slots=[];
   for(const day of DAYS)for(const meal of MEALS)if(!state.skipped?.[day]?.[meal])slots.push({day,meal});
   const dishes=[...DISHES,...(state.customDishes||[])];
+  const allocationIngredients = dish => {
+    const ingredients = coreGroceries(dish);
+    if (dish.riceDalCombo) {
+      const accompanyingDal = DAL_GROCERIES.find(item => selected.has(item));
+      if (accompanyingDal) ingredients.push(accompanyingDal);
+    }
+    return [...new Set(ingredients)];
+  };
+  // Allocate each selected ingredient that is a core requirement in the recipe database.
+  const requiredIngredients = new Set(
+    dishes.flatMap(allocationIngredients).filter(item => selected.has(item))
+  );
   const candidatesFor=slot=>{
     const cats=slot.meal==='Breakfast'?['Breakfast']:slot.meal==='Lunch'?['Lunch – Vegetable dishes','Lunch – Paneer and protein','Lunch – Rice dishes']:['Dinner – Vegetable dishes','Dinner – Dal and pulses','Dinner – Paneer and special dishes','Dinner – Rice and special dinners'];
     return dishes.filter(d=>{
@@ -221,34 +244,38 @@ function makeMenu(state) {
 
   const ordered=[...all].sort((a,b)=>a.options.length-b.options.length);
   const chosen=[];let visits=0;
-  function search(i,names,families,greens,eggUsed,potatoDays,wedges){
+  function search(i,names,families,greens,usedIngredients,eggUsed,potatoDays,wedges){
     if(++visits>500000)return false;
-    if(i===ordered.length)return !wantsEggs||eggUsed;
+    if(i===ordered.length)return (!wantsEggs||eggUsed) && [...requiredIngredients].every(item=>usedIngredients.has(item));
     const slot=ordered[i],dayIndex=DAYS.indexOf(slot.day);
     const options=[...slot.options].sort((a,b)=>{
-      const score=d=>((d.egg&&wantsEggs&&!eggUsed?150:0)+coreGroceries(d).reduce((v,x)=>v+(leafy.includes(x)&&!greens.has(x)?30:0),0));
+      const score=d=>((d.egg&&wantsEggs&&!eggUsed?150:0)+allocationIngredients(d).reduce((v,x)=>v+(leafy.includes(x)&&!greens.has(x)?30:0),0));
       return score(b)-score(a)+(Math.random()-.5);
     }).filter(d=>{
       const special=d.name.startsWith('Dal Chawal + Potato Wedges');
       const aloo=isAlooDish(d);
       const alooConflict=aloo&&[...potatoDays].some(previousDay=>Math.abs(previousDay-dayIndex)<=1);
+      const ingredients=allocationIngredients(d);
       return (special?wedges<3:!names.has(d.name)&&!families.has(dishFamily(d))) &&
         (!d.egg||(!eggUsed&&['Wednesday','Friday'].includes(slot.day))) &&
+        !ingredients.some(item=>usedIngredients.has(item)) &&
         !alooConflict;
     });
     for(const d of options){
       const special=d.name.startsWith('Dal Chawal + Potato Wedges'),family=dishFamily(d),aloo=isAlooDish(d),nextGreens=new Set(greens);
-      coreGroceries(d).forEach(x=>{if(leafy.includes(x))nextGreens.add(x);});
+      const ingredients=allocationIngredients(d);
+      const nextUsedIngredients=new Set(usedIngredients);
+      ingredients.forEach(x=>{nextUsedIngredients.add(x);if(leafy.includes(x))nextGreens.add(x);});
       if(!special){names.add(d.name);families.add(family);}
       if(aloo)potatoDays.add(dayIndex);
       chosen[i]={...slot,dish:d};
-      if(search(i+1,names,families,nextGreens,eggUsed||d.egg,potatoDays,wedges+(special?1:0)))return true;
+      if(search(i+1,names,families,nextGreens,nextUsedIngredients,eggUsed||d.egg,potatoDays,wedges+(special?1:0)))return true;
       if(!special){names.delete(d.name);families.delete(family);}
       if(aloo)potatoDays.delete(dayIndex);
     }
     return false;
   }
-  if(!search(0,new Set(),new Set(),new Set(),false,new Set(),0)){
+  if(!search(0,new Set(),new Set(),new Set(),new Set(),false,new Set(),0)){
     const details=[];
     if(wantsEggs){
       const hasEggSlot=all.some(slot=>slot.options.some(d=>d.egg));
@@ -257,7 +284,7 @@ function makeMenu(state) {
         : 'Eggs are selected, but no eligible Wednesday or Friday egg meal is available. Keep a suitable egg-meal slot open and select its core groceries.');
     }
     if(visits>500000) details.push('The generator reached its search limit while exploring combinations.');
-    details.push('The remaining meals cannot all be filled without repeating a dish family or placing potato dishes on consecutive days. Add more core groceries or skip a few additional meals.');
+    details.push('The menu could not use every selected core grocery exactly once without reusing an ingredient, repeating a dish family, or placing potato dishes on consecutive days. Adjust the selected groceries or skip a few meals.');
     return {error:{title:'Could not build a complete menu with these rules',details}};
   }
   const menu=Object.fromEntries(DAYS.map(day=>[day,Object.fromEntries(MEALS.map(meal=>[meal,null]))]));
@@ -437,7 +464,7 @@ export default function App() {
           <div className="generation-error-head"><AlertCircle size={18}/><strong>{generationError.title}</strong><button onClick={() => setGenerationError(null)} aria-label="Dismiss error">Dismiss</button></div>
           <ul>{generationError.details.map((detail, index) => <li key={index}>{detail}</li>)}</ul>
         </div>}
-        <div className="rule-note"><AlertCircle size={17}/><span>All 12 eggs are used in one Wednesday or Friday meal. Every dal is served with rice, and rice dishes are served with dal. Potato dishes appear at most once per day, with a full day between potato days. Pulao and fried rice can stand alone. Dal Chawal + Potato Wedges may appear up to three times.</span></div>
+        <div className="rule-note"><AlertCircle size={17}/><span>Each selected core grocery is used in exactly one dish during the week. All 12 eggs are used in one Wednesday or Friday meal. Every dal is served with rice, and rice dishes are served with dal. Potato dishes appear at most once per day, with a full day between potato days. Pulao and fried rice can stand alone. Dal Chawal + Potato Wedges may appear up to three times.</span></div>
         <div className="skip-tools"><button className="text-button" onClick={() => setShowSkip(!showSkip)}><ChevronDown size={15}/> {showSkip ? 'Hide cook availability' : 'Cook unavailable? Skip a meal'}</button>{state.menu && <button className="text-button muted" onClick={clearWeek}>Clear menu</button>}</div>
         {showSkip && <div className="skip-panel"><p className="muted small">Select meals the cook will miss. These slots will be left empty when you generate the menu.</p>{DAYS.map(day => <div className="skip-day" key={day}><strong>{day}</strong>{MEALS.map(meal => <label key={meal}><input type="checkbox" checked={!!state.skipped?.[day]?.[meal]} onChange={() => toggleSkip(day,meal)}/>{meal}</label>)}</div>)}</div>}
         {!state.menu ? <div className="empty-state"><div className="empty-icon"><CalendarDays size={30}/></div><h3>Your week is waiting</h3><p>Generate a random menu using the household's approved dishes.</p><button className="primary" onClick={generate}><Shuffle size={16}/> Generate first menu</button></div> :
