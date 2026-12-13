@@ -129,7 +129,13 @@ function coreGroceries(dish) {
 }
 
 const PERISHABLE_LEAFY = ['Spinach', 'Fenugreek leaves (Methi)', 'Dill leaves (Shepu)', 'Amaranth leaves'];
-const NON_CARRY_FORWARD = new Set(['Eggs', ...PERISHABLE_LEAFY]);
+// Groceries expected to be used within the week. Dry pulses, dals, grains and shelf-stable staples are optional.
+const PERISHABLE_INGREDIENTS = new Set([
+  ...GROCERIES.filter(item => item.category === 'Vegetables').map(item => item.name),
+  'Paneer', 'Eggs', 'Cheese', 'Cream', 'Butter', 'Curd (plain yogurt)',
+  'Bread', 'Dosa batter', 'Mixed sprouts'
+]);
+const NON_CARRY_FORWARD = PERISHABLE_INGREDIENTS;
 function dishFamily(dish) {
   const n = dish.name.toLowerCase();
   const rules = [
@@ -179,7 +185,7 @@ function makeMenu(state) {
   };
   // Allocate each selected ingredient that is a core requirement in the recipe database.
   const requiredIngredients = new Set(
-    dishes.flatMap(coreGroceries).filter(item => selected.has(item))
+    dishes.flatMap(coreGroceries).filter(item => selected.has(item) && PERISHABLE_INGREDIENTS.has(item))
   );
   const candidatesFor=slot=>{
     const cats=slot.meal==='Breakfast'?['Breakfast']:slot.meal==='Lunch'?['Lunch – Vegetable dishes','Lunch – Paneer and protein','Lunch – Rice dishes']:['Dinner – Vegetable dishes','Dinner – Dal and pulses','Dinner – Paneer and special dishes','Dinner – Rice and special dinners'];
@@ -330,7 +336,7 @@ function makeMenu(state) {
         : 'Eggs are selected, but no eligible Wednesday or Friday egg meal is available. Keep a suitable egg-meal slot open and select its core groceries.');
     }
     if(visits>SEARCH_LIMIT) details.push('The generator reached its search limit while exploring combinations.');
-    details.push('The menu could not use every selected core grocery exactly once without reusing an ingredient, repeating a dish family, or placing potato dishes on consecutive days. Adjust the selected groceries or skip a few meals.');
+    details.push('The menu could not use all selected perishable groceries within the week without reusing an ingredient, repeating a dish family, or placing potato dishes on consecutive days. Try skipping a few meals or reducing the perishable selections.');
     return {error:{title:'Could not build a complete menu with these rules',details}};
   }
   const menu=Object.fromEntries(DAYS.map(day=>[day,Object.fromEntries(MEALS.map(meal=>[meal,null]))]));
@@ -510,7 +516,7 @@ export default function App() {
           <div className="generation-error-head"><AlertCircle size={18}/><strong>{generationError.title}</strong><button onClick={() => setGenerationError(null)} aria-label="Dismiss error">Dismiss</button></div>
           <ul>{generationError.details.map((detail, index) => <li key={index}>{detail}</li>)}</ul>
         </div>}
-        <div className="rule-note"><AlertCircle size={17}/><span>Each selected core grocery is used in exactly one dish during the week. All 12 eggs are used in one Wednesday or Friday meal. Every dal is served with rice, and rice dishes are served with dal. Potato dishes appear at most once per day, with a full day between potato days. Pulao and fried rice can stand alone. Dal Chawal + Potato Wedges may appear up to three times, using a different selected dal portion each time.</span></div>
+        <div className="rule-note"><AlertCircle size={17}/><span>Selected perishables are prioritised and used once during the week. Dry dals and pulses may be carried forward and do not need to appear in this week's menu. All 12 eggs are used in one Wednesday or Friday meal. Every dal is served with rice, and rice dishes are served with dal. Potato dishes appear at most once per day, with a full day between potato days. Pulao and fried rice can stand alone. Dal Chawal + Potato Wedges may appear up to three times, using a different selected dal portion each time.</span></div>
         <div className="skip-tools"><button className="text-button" onClick={() => setShowSkip(!showSkip)}><ChevronDown size={15}/> {showSkip ? 'Hide cook availability' : 'Cook unavailable? Skip a meal'}</button>{state.menu && <button className="text-button muted" onClick={clearWeek}>Clear menu</button>}</div>
         {showSkip && <div className="skip-panel"><p className="muted small">Select meals the cook will miss. These slots will be left empty when you generate the menu.</p>{DAYS.map(day => <div className="skip-day" key={day}><strong>{day}</strong>{MEALS.map(meal => <label key={meal}><input type="checkbox" checked={!!state.skipped?.[day]?.[meal]} onChange={() => toggleSkip(day,meal)}/>{meal}</label>)}</div>)}</div>}
         {!state.menu ? <div className="empty-state"><div className="empty-icon"><CalendarDays size={30}/></div><h3>Your week is waiting</h3><p>Generate a random menu using the household's approved dishes.</p><button className="primary" onClick={generate}><Shuffle size={16}/> Generate first menu</button></div> :
