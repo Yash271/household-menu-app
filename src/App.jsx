@@ -163,14 +163,6 @@ function makeMenu(state) {
   const selected=new Set(state.groceries||[]);
   const leafy=PERISHABLE_LEAFY.filter(x=>selected.has(x));
   const wantsEggs=selected.has('Eggs');
-  const allocationIngredients = dish => {
-    const ingredients = coreGroceries(dish);
-    if (dish.riceDalCombo) {
-      const accompanyingDal = DAL_GROCERIES.find(item => selected.has(item));
-      if (accompanyingDal) ingredients.push(accompanyingDal);
-    }
-    return [...new Set(ingredients)];
-  };
   // Only ingredients used as core requirements by approved/custom recipes are allocated.
   // Optional garnishes and pantry staples are not treated as separate portions.
   const slots=[];
@@ -262,7 +254,7 @@ function makeMenu(state) {
     });
     for(const d of options){
       const special=d.name.startsWith('Dal Chawal + Potato Wedges'),family=dishFamily(d),aloo=isAlooDish(d),nextGreens=new Set(greens);
-      const ingredients=allocationIngredients(d);
+      const ingredients=allocationIngredients(d,usedIngredients);
       const nextUsedIngredients=new Set(usedIngredients);
       ingredients.forEach(x=>{nextUsedIngredients.add(x);if(leafy.includes(x))nextGreens.add(x);});
       if(!special){names.add(d.name);families.add(family);}
