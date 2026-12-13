@@ -341,7 +341,7 @@ async function makeMenu(state, onProgress = () => {}) {
     return {error:{title:'Could not build a complete menu with these rules',details}};
   }
   const menu=Object.fromEntries(DAYS.map(day=>[day,Object.fromEntries(MEALS.map(meal=>[meal,null]))]));
-  chosen.forEach(({day,meal,dish})=>menu[day][meal]=dish);
+  chosen.forEach(({day,meal,dish})=>menu[day][meal]=dish.egg?{...dish,eggCount:12}:dish);
   return {menu};
 }
 function dateLabel() {
