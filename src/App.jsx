@@ -146,6 +146,13 @@ const PERISHABLE_INGREDIENTS = new Set([
   'Bread', 'Dosa batter', 'Mixed sprouts'
 ]);
 const NON_CARRY_FORWARD = PERISHABLE_INGREDIENTS;
+const PRIORITY_DAIRY_INGREDIENTS = new Set(['Paneer', 'Eggs', 'Cheese', 'Cream', 'Butter', 'Curd (plain yogurt)']);
+const PRIORITY_GREEN_INGREDIENTS = new Set([
+  'Spinach', 'Fenugreek leaves (Methi)', 'Dill leaves (Shepu)', 'Amaranth leaves',
+  'Coriander leaves', 'Green peas', 'French beans', 'Broad beans (Papdi)',
+  'Cluster beans (Gawar)', 'Ladyfinger (Bhindi)', 'Broccoli', 'Capsicum'
+]);
+const MAX_PULSE_DISHES_PER_WEEK = 3;
 const SOAK_REQUIRED_PULSES = new Set([
   'Kala chana', 'Kabuli chana', 'Haricot beans', 'Rajma',
   'Lobia (Black-eyed peas)', 'White peas', 'Moth beans (Matki)',
@@ -263,7 +270,7 @@ async function makeMenu(state, onProgress = () => {}) {
 
   const isDalRiceDish = dish => Boolean(dish.dalRiceCombo || dish.riceDalCombo || /^Dal Chawal/i.test(dish.name));
   const MAX_DAL_RICE_MEALS_PER_WEEK = 2;
-  function getValidOptions(slot,names,families,usedIngredients,potatoDays,wedges,dalRiceDays) {
+  function getValidOptions(slot,names,families,usedIngredients,potatoDays,wedges,dalRiceDays,pulseMeals) {
     const dayIndex=DAYS.indexOf(slot.day);
     return slot.options.filter(d=>{
       const special=d.name.startsWith('Dal Chawal + Potato Wedges');
@@ -273,7 +280,8 @@ async function makeMenu(state, onProgress = () => {}) {
       const familyKey=['lobia','rajma','kala-chana','chole','white-peas','haricot','matki','moong-usal','green-moong','sprouts'].includes(dishFamily(d)) ? dishFamily(d) : null;
       const dalRice=isDalRiceDish(d) && !special;
       const dalRiceConflict=dalRice&&([...dalRiceDays].some(previousDay=>Math.abs(previousDay-dayIndex)<=1)||dalRiceDays.size>=MAX_DAL_RICE_MEALS_PER_WEEK);
-      return !dalRiceConflict && (!familyKey || !families.has(familyKey)) && (special?wedges<3:!names.has(d.name)) &&
+      const pulseDish=['lobia','rajma','kala-chana','chole','white-peas','haricot','matki','moong-usal','green-moong','sprouts'].includes(dishFamily(d)) || /dal|chana|beans|usal|sprouts|moong|rajma|lobia|peas curry/i.test(d.name);
+      return !(pulseDish && pulseMeals>=MAX_PULSE_DISHES_PER_WEEK) && !dalRiceConflict && (!familyKey || !families.has(familyKey)) && (special?wedges<3:!names.has(d.name)) &&
         !ingredients.some(item=>PERISHABLE_INGREDIENTS.has(item)&&usedIngredients.has(item)) &&
         (!RICE_NEEDS_DAL.includes(d.name.replace(' + Dal','')) || ingredients.some(item=>DAL_GROCERIES.includes(item))) &&
         !alooConflict;
@@ -295,6 +303,7 @@ async function makeMenu(state, onProgress = () => {}) {
     const potatoDays=new Set();
     const dalRiceDays=new Set();
     let wedges=0;
+    let pulseMeals=0;
     let failed=false;
 
     while(remaining.length){
@@ -307,7 +316,7 @@ async function makeMenu(state, onProgress = () => {}) {
       let nextOptions=null;
       const ingredientCoverage=new Map();
       for(let index=0;index<remaining.length;index++){
-        const options=getValidOptions(remaining[index],names,families,usedIngredients,potatoDays,wedges,dalRiceDays);
+        const options=getValidOptions(remaining[index],names,families,usedIngredients,potatoDays,wedges,dalRiceDays,pulseMeals);
         if(!options.length){failed=true;break;}
         if(nextOptions===null || options.length<nextOptions.length){
           nextIndex=index;
@@ -334,9 +343,13 @@ async function makeMenu(state, onProgress = () => {}) {
           if(!requiredIngredients.has(item)||usedIngredients.has(item))return score;
           return score+1/(ingredientCoverage.get(item)||1);
         },0);
-        const leafyScore=ingredients.reduce((score,item)=>score+(leafy.includes(item)&&!usedIngredients.has(item)?4:0),0);
+        const greenScore=ingredients.reduce((score,item)=>score+(selected.has(item)&&PRIORITY_GREEN_INGREDIENTS.has(item)&&!usedIngredients.has(item)?18:0),0);
+        const dairyScore=ingredients.reduce((score,item)=>score+(selected.has(item)&&PRIORITY_DAIRY_INGREDIENTS.has(item)&&!usedIngredients.has(item)?22:0),0);
+        const leafyScore=ingredients.reduce((score,item)=>score+(leafy.includes(item)&&!usedIngredients.has(item)?10:0),0);
         const eggScore=d.egg&&wantsEggs&&!usedIngredients.has('Eggs')?100:0;
-        return {dish:d,score:rarity+leafyScore+eggScore+Math.random()*0.35};
+        const pulseDish=['lobia','rajma','kala-chana','chole','white-peas','haricot','matki','moong-usal','green-moong','sprouts'].includes(dishFamily(d)) || /dal|chana|beans|usal|sprouts|moong|rajma|lobia|peas curry/i.test(d.name);
+        const pulsePenalty=pulseDish?12:0;
+        return {dish:d,score:rarity+greenScore+dairyScore+leafyScore+eggScore-pulsePenalty+Math.random()*0.35};
       }).sort((a,b)=>b.score-a.score);
       // Randomly choose among the strongest few candidates to keep reshuffling varied.
       const pool=scored.slice(0,Math.min(3,scored.length));
@@ -350,6 +363,8 @@ async function makeMenu(state, onProgress = () => {}) {
       if(isAlooDish(selected))potatoDays.add(DAYS.indexOf(slot.day));
       if(isDalRiceDish(selected)&&!special)dalRiceDays.add(DAYS.indexOf(slot.day));
       if(special)wedges++;
+      const selectedFamily=dishFamily(selected);
+      if(['lobia','rajma','kala-chana','chole','white-peas','haricot','matki','moong-usal','green-moong','sprouts'].includes(selectedFamily) || /dal|chana|beans|usal|sprouts|moong|rajma|lobia|peas curry/i.test(selected.name))pulseMeals++;
       trial.push({...slot,dish:selected});
     }
     if(!failed && !remaining.length && [...requiredIngredients].every(item=>usedIngredients.has(item))){
@@ -582,7 +597,7 @@ export default function App() {
           <div className="generation-error-head"><AlertCircle size={18}/><strong>{generationError.title}</strong><button onClick={() => setGenerationError(null)} aria-label="Dismiss error">Dismiss</button></div>
           <ul>{generationError.details.map((detail, index) => <li key={index}>{detail}</li>)}</ul>
         </div>}
-        <div className="rule-note"><AlertCircle size={17}/><span>Selected perishables with an approved recipe are used once during the week. Dals, pulses and other shelf-stable groceries can be reused or carried forward. Egg dishes can be scheduled on any day. Regular dal-and-rice meals are limited to two per week and are not scheduled on consecutive days. Dal Chawal + Potato Wedges is separate and may appear up to three times. Potato dishes retain their spacing rule.</span></div>
+        <div className="rule-note"><AlertCircle size={17}/><span>Selected dairy and green vegetables are prioritised, and selected perishables with an approved recipe are used once during the week. Pulse-based dishes are limited to three per week; other shelf-stable groceries can be reused or carried forward. Egg dishes can be scheduled on any day. Regular dal-and-rice meals are limited to two per week and are not scheduled on consecutive days. Dal Chawal + Potato Wedges is separate and may appear up to three times. Potato dishes retain their spacing rule.</span></div>
         <div className="skip-tools"><button className="text-button" onClick={() => setShowSkip(!showSkip)}><ChevronDown size={15}/> {showSkip ? 'Hide cook availability' : 'Cook unavailable? Skip a meal'}</button>{state.menu && <button className="text-button muted" onClick={clearWeek}>Clear menu</button>}</div>
         {showSkip && <div className="skip-panel"><p className="muted small">Select meals the cook will miss. These slots will be left empty when you generate the menu.</p>{DAYS.map(day => <div className="skip-day" key={day}><strong>{day}</strong>{MEALS.map(meal => <label key={meal}><input type="checkbox" checked={!!state.skipped?.[day]?.[meal]} onChange={() => toggleSkip(day,meal)}/>{meal}</label>)}</div>)}</div>}
         {!state.menu ? <div className="empty-state"><div className="empty-icon"><CalendarDays size={30}/></div><h3>Your week is waiting</h3><p>Generate a random menu using the household's approved dishes.</p><button className="primary" onClick={generate} disabled={isGenerating}>{isGenerating ? 'Creating menu…' : <><Shuffle size={16}/> Generate first menu</>}</button></div> :
