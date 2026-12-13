@@ -345,7 +345,7 @@ async function makeMenu(state, onProgress = () => {}) {
       const ingredients=allocationIngredients(selected);
       ingredients.forEach(item=>{if(PERISHABLE_INGREDIENTS.has(item))usedIngredients.add(item);});
       names.add(selected.name);
-      const familyKey=['lobia','rajma','kala-chana','chole','white-peas','haricot','matki','moong-usal','green-moon','sprouts'].includes(dishFamily(selected)) ? dishFamily(selected) : null;
+      const familyKey=['lobia','rajma','kala-chana','chole','white-peas','haricot','matki','moong-usal','green-moong','sprouts'].includes(dishFamily(selected)) ? dishFamily(selected) : null;
       if(familyKey)families.add(familyKey);
       if(isAlooDish(selected))potatoDays.add(DAYS.indexOf(slot.day));
       if(isDalRiceDish(selected)&&!special)dalRiceDays.add(DAYS.indexOf(slot.day));
@@ -513,7 +513,7 @@ export default function App() {
     }
     setGenerationError(null);
     setIsGenerating(true);
-    setGenerationProgress({checked:0,limit:1500000});
+    setGenerationProgress({checked:0,limit:1440});
     let result;
     try {
       result = await makeMenu({...state, groceries, skipped:state.menuSkipped || {}}, setGenerationProgress);
