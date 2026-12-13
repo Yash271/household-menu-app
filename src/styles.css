@@ -17,3 +17,12 @@
 
 /* Weekly leftover-grocery confirmation. */
 .leftover-box{margin:16px 0 20px;padding:15px;background:#f1f5ed;border:1px solid #dfe8da;border-radius:12px}.leftover-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:10px}.leftover-head h3{font-size:13px;margin:0 0 4px;color:#405744}.leftover-head p{margin:0;line-height:1.5}.leftover-list{display:grid;gap:7px}.leftover-item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;background:#fff;border:1px solid #e4eae0;border-radius:8px;font-size:11px;color:#536357}.leftover-item>div{display:flex;align-items:center;gap:6px}.leftover-add,.leftover-added,.leftover-remove{border-radius:7px;padding:6px 9px;font-size:10px;border:1px solid #dce5d9;background:#fff;color:#45644c}.leftover-added{background:#eaf1e8;border-color:#a9c0a9}.leftover-remove{color:#8b655b;border-color:#eadbd5;background:#fff8f5}@media(max-width:390px){.leftover-item{align-items:flex-start;flex-direction:column}.leftover-item>div{width:100%}}
+
+
+.generation-progress{margin:16px 0;padding:16px 18px;border:1px solid #dce5dc;border-radius:14px;background:#f7faf6}
+.generation-progress-title{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;color:#33443a}
+.generation-progress-title span{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;color:#52665a}
+.generation-progress-track{height:8px;margin-top:12px;overflow:hidden;border-radius:99px;background:#e3eae2}
+.generation-progress-fill{height:100%;border-radius:99px;background:#64856c;transition:width .2s ease}
+.generation-progress p{margin:9px 0 0;color:#66756a;font-size:13px}
+.primary:disabled{opacity:.65;cursor:wait}
