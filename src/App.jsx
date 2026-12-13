@@ -328,7 +328,7 @@ async function makeMenu(state, onProgress = () => {}) {
       const nextDalRiceDays=new Set(dalRiceDays);
       if(isDalRiceDish(d) && !special)nextDalRiceDays.add(dayIndex);
       chosen.push({...slot,dish:d});
-      if(await search(nextRemaining,nextNames,nextFamilies,nextGreens,nextUsedIngredients,eggUsed||d.egg,nextPotatoDays,wedges+(special?1:0),nextDalRiceDays))return true;
+      if(await search(nextRemaining,nextNames,families,nextGreens,nextUsedIngredients,eggUsed||d.egg,nextPotatoDays,wedges+(special?1:0),nextDalRiceDays))return true;
       chosen.pop();
       if(visits>SEARCH_LIMIT)return false;
     }
