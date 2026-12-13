@@ -243,21 +243,25 @@ async function makeMenu(state, onProgress = () => {}) {
   const chosen=[];
   let visits=0;
   const SEARCH_LIMIT=1500000;
-  function getValidOptions(slot,names,families,greens,usedIngredients,eggUsed,potatoDays,wedges) {
+  const isDalRiceDish = dish => Boolean(dish.dalRiceCombo || dish.riceDalCombo || /^Dal Chawal/i.test(dish.name));
+  const MAX_DAL_RICE_MEALS_PER_WEEK = 2;
+  function getValidOptions(slot,names,families,greens,usedIngredients,eggUsed,potatoDays,wedges,dalRiceDays) {
     const dayIndex=DAYS.indexOf(slot.day);
     return slot.options.filter(d=>{
       const special=d.name.startsWith('Dal Chawal + Potato Wedges');
       const aloo=isAlooDish(d);
       const alooConflict=aloo&&[...potatoDays].some(previousDay=>Math.abs(previousDay-dayIndex)<=1);
       const ingredients=allocationIngredients(d,usedIngredients);
-      return (special?wedges<3:!names.has(d.name)&&!families.has(dishFamily(d))) &&
+      const dalRice=isDalRiceDish(d);
+      const dalRiceConflict=dalRice&&([...dalRiceDays].some(previousDay=>Math.abs(previousDay-dayIndex)<=1)||dalRiceDays.size>=MAX_DAL_RICE_MEALS_PER_WEEK);
+      return !dalRiceConflict && (special?wedges<3:!names.has(d.name)&&!families.has(dishFamily(d))) &&
         (!d.egg||(!eggUsed&&['Wednesday','Friday'].includes(slot.day))) &&
         !ingredients.some(item=>usedIngredients.has(item)) &&
         (!RICE_NEEDS_DAL.includes(d.name.replace(' + Dal','')) || ingredients.some(item=>DAL_GROCERIES.includes(item))) &&
         !alooConflict;
     });
   }
-  async function search(remaining,names,families,greens,usedIngredients,eggUsed,potatoDays,wedges){
+  async function search(remaining,names,families,greens,usedIngredients,eggUsed,potatoDays,wedges,dalRiceDays){
     visits++;
     if(visits>SEARCH_LIMIT)return false;
     if(visits===1 || visits%500===0) {
@@ -274,7 +278,7 @@ async function makeMenu(state, onProgress = () => {}) {
     let nextOptions=null;
     const ingredientCoverage=new Map();
     for(let index=0;index<remaining.length;index++){
-      const options=getValidOptions(remaining[index],names,families,greens,usedIngredients,eggUsed,potatoDays,wedges);
+      const options=getValidOptions(remaining[index],names,families,greens,usedIngredients,eggUsed,potatoDays,wedges,dalRiceDays);
       if(!options.length)return false;
       if(nextOptions===null||options.length<nextOptions.length){
         nextIndex=index;
@@ -325,14 +329,16 @@ async function makeMenu(state, onProgress = () => {}) {
       if(!special){nextNames.add(d.name);nextFamilies.add(family);}
       const nextPotatoDays=new Set(potatoDays);
       if(aloo)nextPotatoDays.add(dayIndex);
+      const nextDalRiceDays=new Set(dalRiceDays);
+      if(isDalRiceDish(d))nextDalRiceDays.add(dayIndex);
       chosen.push({...slot,dish:d});
-      if(await search(nextRemaining,nextNames,nextFamilies,nextGreens,nextUsedIngredients,eggUsed||d.egg,nextPotatoDays,wedges+(special?1:0)))return true;
+      if(await search(nextRemaining,nextNames,nextFamilies,nextGreens,nextUsedIngredients,eggUsed||d.egg,nextPotatoDays,wedges+(special?1:0),nextDalRiceDays))return true;
       chosen.pop();
       if(visits>SEARCH_LIMIT)return false;
     }
     return false;
   }
-  if(!await search(all,new Set(),new Set(),new Set(),new Set(),false,new Set(),0)){
+  if(!await search(all,new Set(),new Set(),new Set(),new Set(),false,new Set(),0,new Set())){
     const details=[];
     if(wantsEggs){
       const hasEggSlot=all.some(slot=>slot.options.some(d=>d.egg));
