@@ -166,7 +166,7 @@ function isAlooDish(dish) {
   return /aloo|potato/i.test(dish.name) || baseCoreGroceries(dish).includes('Potato');
 }
 // Each selected core grocery is allocated to one dish only; every selected core grocery with an approved recipe must be used during the week.
-function makeMenu(state, onProgress = () => {}) {
+async function makeMenu(state, onProgress = () => {}) {
   const selected=new Set(state.groceries||[]);
   const leafy=PERISHABLE_LEAFY.filter(x=>selected.has(x));
   const wantsEggs=selected.has('Eggs');
