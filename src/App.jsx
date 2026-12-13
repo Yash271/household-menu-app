@@ -375,7 +375,7 @@ async function makeMenu(state, onProgress = () => {}) {
     return false;
   }
   await search(all,new Set(),new Set(),new Set(),new Set(),0,new Set(),0);
-  if(!chosen){
+  if(chosen.length!==all.length){
     const details=[];
     if(visits>SEARCH_LIMIT) details.push('The full menu search reached its safety limit while exploring combinations.');
     details.push('No complete menu was found that fits all selected perishables and weekly spacing rules. Try skipping fewer meals or selecting fewer perishables.');
