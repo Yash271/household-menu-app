@@ -174,7 +174,6 @@ function makeMenu(state) {
   // Only ingredients used as core requirements by approved/custom recipes are allocated.
   // Optional garnishes and pantry staples are not treated as separate portions.
   const slots=[];
-  const slots=[];
   for(const day of DAYS)for(const meal of MEALS)if(!state.skipped?.[day]?.[meal])slots.push({day,meal});
   const dishes=[...DISHES,...(state.customDishes||[])];
   const allocationIngredients = (dish, alreadyUsed = new Set()) => {
