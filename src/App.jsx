@@ -166,7 +166,7 @@ function isAlooDish(dish) {
   return /aloo|potato/i.test(dish.name) || baseCoreGroceries(dish).includes('Potato');
 }
 // Each selected core grocery is allocated to one dish only; every selected core grocery with an approved recipe must be used during the week.
-function makeMenu(state) {
+function makeMenu(state, onProgress = () => {}) {
   const selected=new Set(state.groceries||[]);
   const leafy=PERISHABLE_LEAFY.filter(x=>selected.has(x));
   const wantsEggs=selected.has('Eggs');
@@ -257,8 +257,13 @@ function makeMenu(state) {
         !alooConflict;
     });
   }
-  function search(remaining,names,families,greens,usedIngredients,eggUsed,potatoDays,wedges){
-    if(++visits>SEARCH_LIMIT)return false;
+  async function search(remaining,names,families,greens,usedIngredients,eggUsed,potatoDays,wedges){
+    visits++;
+    if(visits>SEARCH_LIMIT)return false;
+    if(visits===1 || visits%500===0) {
+      onProgress({checked:visits,limit:SEARCH_LIMIT});
+      await new Promise(resolve=>setTimeout(resolve,0));
+    }
     if(!remaining.length) {
       return (!wantsEggs||eggUsed) && [...requiredIngredients].every(item=>usedIngredients.has(item));
     }
@@ -321,13 +326,13 @@ function makeMenu(state) {
       const nextPotatoDays=new Set(potatoDays);
       if(aloo)nextPotatoDays.add(dayIndex);
       chosen.push({...slot,dish:d});
-      if(search(nextRemaining,nextNames,nextFamilies,nextGreens,nextUsedIngredients,eggUsed||d.egg,nextPotatoDays,wedges+(special?1:0)))return true;
+      if(await search(nextRemaining,nextNames,nextFamilies,nextGreens,nextUsedIngredients,eggUsed||d.egg,nextPotatoDays,wedges+(special?1:0)))return true;
       chosen.pop();
       if(visits>SEARCH_LIMIT)return false;
     }
     return false;
   }
-  if(!search(all,new Set(),new Set(),new Set(),new Set(),false,new Set(),0)){
+  if(!await search(all,new Set(),new Set(),new Set(),new Set(),false,new Set(),0)){
     const details=[];
     if(wantsEggs){
       const hasEggSlot=all.some(slot=>slot.options.some(d=>d.egg));
@@ -359,6 +364,8 @@ export default function App() {
   const [cloudLoadError, setCloudLoadError] = useState('');
   const [cloudRetry, setCloudRetry] = useState(0);
   const [generationError, setGenerationError] = useState(null);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [generationProgress, setGenerationProgress] = useState({checked:0,limit:1500000});
   const lastGroceryChangeAt = useRef(0);
   useEffect(() => {
     let active = true;
@@ -451,7 +458,7 @@ export default function App() {
     setState(s => ({ ...s, customGroceries: [...s.customGroceries, name] }));
     setNewItem('');
   }
-  function generate() {
+  async function generate() {
     setGenerationError(null);
     if (!state.groceries?.length) {
       setGenerationError({
@@ -460,7 +467,18 @@ export default function App() {
       });
       return;
     }
-    const result = makeMenu(state);
+    setIsGenerating(true);
+    setGenerationProgress({checked:0,limit:1500000});
+    let result;
+    try {
+      result = await makeMenu(state, setGenerationProgress);
+    } catch (error) {
+      setGenerationError({title:'Menu generation failed',details:[error?.message || 'An unexpected error occurred. Please try again.']});
+      setNotice('Menu generation failed');
+      setIsGenerating(false);
+      return;
+    }
+    setIsGenerating(false);
     if (result.error) {
       setGenerationError(result.error);
       setNotice('Menu generation needs attention');
@@ -511,7 +529,12 @@ export default function App() {
       </nav>
 
       {tab === 'Menu' && <section className="content">
-        <div className="section-head"><div><p className="eyebrow">MONDAY — SATURDAY</p><h2>Weekly menu</h2><p className="muted">18 meal slots · no repeated dishes or dish families</p></div><button className="primary" onClick={generate}><Shuffle size={16}/> Generate menu</button></div>
+        <div className="section-head"><div><p className="eyebrow">MONDAY — SATURDAY</p><h2>Weekly menu</h2><p className="muted">18 meal slots · no repeated dishes or dish families</p></div><button className="primary" onClick={generate} disabled={isGenerating}>{isGenerating ? 'Creating menu…' : <><Shuffle size={16}/> Generate menu</>}</button></div>
+        {isGenerating && <div className="generation-progress" role="status" aria-live="polite">
+          <div className="generation-progress-title"><strong>Creating your weekly menu</strong><span>{generationProgress.checked.toLocaleString('en-IN')} combinations checked</span></div>
+          <div className="generation-progress-track"><div className="generation-progress-fill" style={{width:(Math.min(100,(generationProgress.checked/generationProgress.limit)*100))+'%'}}/></div>
+          <p>Searching for a menu that fits your groceries and weekly rules…</p>
+        </div>}
         {generationError && <div className="generation-error" role="alert">
           <div className="generation-error-head"><AlertCircle size={18}/><strong>{generationError.title}</strong><button onClick={() => setGenerationError(null)} aria-label="Dismiss error">Dismiss</button></div>
           <ul>{generationError.details.map((detail, index) => <li key={index}>{detail}</li>)}</ul>
@@ -519,7 +542,7 @@ export default function App() {
         <div className="rule-note"><AlertCircle size={17}/><span>Selected perishables are prioritised and used once during the week. Dry dals and pulses may be carried forward and do not need to appear in this week's menu. All 12 eggs are used in one Wednesday or Friday meal. Every dal is served with rice, and rice dishes are served with dal. Potato dishes appear at most once per day, with a full day between potato days. Pulao and fried rice can stand alone. Dal Chawal + Potato Wedges may appear up to three times, using a different selected dal portion each time.</span></div>
         <div className="skip-tools"><button className="text-button" onClick={() => setShowSkip(!showSkip)}><ChevronDown size={15}/> {showSkip ? 'Hide cook availability' : 'Cook unavailable? Skip a meal'}</button>{state.menu && <button className="text-button muted" onClick={clearWeek}>Clear menu</button>}</div>
         {showSkip && <div className="skip-panel"><p className="muted small">Select meals the cook will miss. These slots will be left empty when you generate the menu.</p>{DAYS.map(day => <div className="skip-day" key={day}><strong>{day}</strong>{MEALS.map(meal => <label key={meal}><input type="checkbox" checked={!!state.skipped?.[day]?.[meal]} onChange={() => toggleSkip(day,meal)}/>{meal}</label>)}</div>)}</div>}
-        {!state.menu ? <div className="empty-state"><div className="empty-icon"><CalendarDays size={30}/></div><h3>Your week is waiting</h3><p>Generate a random menu using the household's approved dishes.</p><button className="primary" onClick={generate}><Shuffle size={16}/> Generate first menu</button></div> :
+        {!state.menu ? <div className="empty-state"><div className="empty-icon"><CalendarDays size={30}/></div><h3>Your week is waiting</h3><p>Generate a random menu using the household's approved dishes.</p><button className="primary" onClick={generate} disabled={isGenerating}>{isGenerating ? 'Creating menu…' : <><Shuffle size={16}/> Generate first menu</>}</button></div> :
           <div className="week-grid">{DAYS.map((day,i) => <article className="day-card" key={day}><div className="day-title"><span className="day-number">{String(i+1).padStart(2,'0')}</span><h3>{day}</h3></div>{MEALS.map(meal => <div className="meal-slot" key={meal}><span className="meal-label">{meal}</span>{state.menu[day]?.[meal] ? <strong>{state.menu[day][meal].name}{state.menu[day][meal].eggCount ? ` · ${state.menu[day][meal].eggCount} eggs` : ""}</strong> : <span className="no-meal">Skipped / not generated</span>}</div>)}</article>)}</div>}
       </section>}
 
