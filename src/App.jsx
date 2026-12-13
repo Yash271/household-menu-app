@@ -29,7 +29,9 @@ function normalizeState(value) {
     skipped: source.skipped && typeof source.skipped === 'object' && !Array.isArray(source.skipped) ? source.skipped : {},
     customGroceries: Array.isArray(source.customGroceries) ? source.customGroceries.filter(item => !PANTRY_INGREDIENTS.has(item)) : [],
     leftoverCandidates: Array.isArray(source.leftoverCandidates) ? source.leftoverCandidates.filter(item => !PANTRY_INGREDIENTS.has(item)) : [],
-    customDishes: Array.isArray(source.customDishes) ? source.customDishes : []
+    customDishes: Array.isArray(source.customDishes) ? source.customDishes : [],
+    menuGroceries: Array.isArray(source.menuGroceries) ? source.menuGroceries : [],
+    menuSkipped: source.menuSkipped && typeof source.menuSkipped === 'object' ? source.menuSkipped : {}
   };
 }
 function readState() {
@@ -42,6 +44,14 @@ function readState() {
 function pickRandom(list) {
   if (!list.length) return null;
   return list[Math.floor(Math.random() * list.length)];
+}
+function shuffleList(list) {
+  const result = [...list];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
 }
 // Core ingredients determine whether a dish can be made from the selected groceries.
 // Vermicelli is the defining ingredient for both vermicelli dishes; add-ons are optional.
@@ -136,6 +146,18 @@ const PERISHABLE_INGREDIENTS = new Set([
   'Bread', 'Dosa batter', 'Mixed sprouts'
 ]);
 const NON_CARRY_FORWARD = PERISHABLE_INGREDIENTS;
+const SOAK_REQUIRED_PULSES = new Set([
+  'Kala chana', 'Kabuli chana', 'Haricot beans', 'Rajma',
+  'Lobia (Black-eyed peas)', 'White peas', 'Moth beans (Matki)',
+  'Chana – whole brown', 'Whole green moong'
+]);
+function soakReminder(dish, meal) {
+  const pulse = baseCoreGroceries(dish).find(item => SOAK_REQUIRED_PULSES.has(item));
+  if (!pulse || !['Lunch', 'Dinner'].includes(meal)) return '';
+  return meal === 'Lunch'
+    ? 'Soak overnight (the previous night)'
+    : 'Soak in the morning';
+}
 function dishFamily(dish) {
   const n = dish.name.toLowerCase();
   const rules = [
@@ -251,9 +273,10 @@ async function makeMenu(state, onProgress = () => {}) {
       const aloo=isAlooDish(d);
       const alooConflict=aloo&&[...potatoDays].some(previousDay=>Math.abs(previousDay-dayIndex)<=1);
       const ingredients=allocationIngredients(d);
+      const familyKey = ['lobia','rajma','kala-chana','chole','white-peas','haricot','matki','moong-usal','green-moong','sprouts'].includes(dishFamily(d)) ? dishFamily(d) : null;
       const dalRice=isDalRiceDish(d) && !special;
       const dalRiceConflict=dalRice&&([...dalRiceDays].some(previousDay=>Math.abs(previousDay-dayIndex)<=1)||dalRiceDays.size>=MAX_DAL_RICE_MEALS_PER_WEEK);
-      return !dalRiceConflict && (special?wedges<3:!names.has(d.name)) &&
+      return !dalRiceConflict && (!familyKey || !families.has(familyKey)) && (special?wedges<3:!names.has(d.name)) &&
         !ingredients.some(item=>PERISHABLE_INGREDIENTS.has(item)&&usedIngredients.has(item)) &&
         (!RICE_NEEDS_DAL.includes(d.name.replace(' + Dal','')) || ingredients.some(item=>DAL_GROCERIES.includes(item))) &&
         !alooConflict;
@@ -297,7 +320,7 @@ async function makeMenu(state, onProgress = () => {}) {
     }
 
     const slot=remaining[nextIndex];
-    const options=[...nextOptions].sort((a,b)=>{
+    const options=shuffleList(nextOptions).sort((a,b)=>{
       const rarityScore=d=>{
         const ingredients=allocationIngredients(d);
         return ingredients.reduce((score,item)=>{
@@ -323,12 +346,15 @@ async function makeMenu(state, onProgress = () => {}) {
       });
       const nextNames=new Set(names);
       if(!special) nextNames.add(d.name);
+      const nextFamilies=new Set(families);
+      const familyKey=['lobia','rajma','kala-chana','chole','white-peas','haricot','matki','moong-usal','green-moong','sprouts'].includes(dishFamily(d)) ? dishFamily(d) : null;
+      if(familyKey) nextFamilies.add(familyKey);
       const nextPotatoDays=new Set(potatoDays);
       if(aloo)nextPotatoDays.add(dayIndex);
       const nextDalRiceDays=new Set(dalRiceDays);
       if(isDalRiceDish(d) && !special)nextDalRiceDays.add(dayIndex);
       chosen.push({...slot,dish:d});
-      if(await search(nextRemaining,nextNames,families,nextGreens,nextUsedIngredients,eggUsed||d.egg,nextPotatoDays,wedges+(special?1:0),nextDalRiceDays))return true;
+      if(await search(nextRemaining,nextNames,nextFamilies,nextGreens,nextUsedIngredients,eggUsed||d.egg,nextPotatoDays,wedges+(special?1:0),nextDalRiceDays))return true;
       chosen.pop();
       if(visits>SEARCH_LIMIT)return false;
     }
@@ -481,9 +507,36 @@ export default function App() {
       return;
     }
     const entry = state.menu ? [...state.history, { date: dateLabel(), menu: state.menu }] : state.history;
-    setState(s => ({ ...s, menu: result.menu, history: entry, leftoverCandidates: (s.groceries || []).filter(name => !NON_CARRY_FORWARD.has(name)), groceries: [], skipped: {} }));
+    setState(s => ({ ...s, menu: result.menu, menuGroceries: [...(s.groceries || [])], menuSkipped: s.skipped || {}, history: entry, leftoverCandidates: (s.groceries || []).filter(name => !NON_CARRY_FORWARD.has(name)), groceries: [], skipped: {} }));
     setNotice('New menu generated · selected groceries and cook skips cleared');
     setTab('Menu');
+  }
+  async function reshuffle() {
+    const groceries = state.menuGroceries || [];
+    if (!state.menu || !groceries.length) {
+      setGenerationError({title:'This menu cannot be reshuffled',details:['Generate a new menu after selecting groceries to enable reshuffling.']});
+      return;
+    }
+    setGenerationError(null);
+    setIsGenerating(true);
+    setGenerationProgress({checked:0,limit:1500000});
+    let result;
+    try {
+      result = await makeMenu({...state, groceries, skipped:state.menuSkipped || {}}, setGenerationProgress);
+    } catch (error) {
+      setGenerationError({title:'Menu reshuffling failed',details:[error?.message || 'An unexpected error occurred. Please try again.']});
+      setNotice('Menu reshuffling failed');
+      setIsGenerating(false);
+      return;
+    }
+    setIsGenerating(false);
+    if (result.error) {
+      setGenerationError(result.error);
+      setNotice('Menu reshuffling needs attention');
+      return;
+    }
+    setState(s => ({...s, menu:result.menu}));
+    setNotice('Menu reshuffled · grocery list unchanged');
   }
   function toggleSkip(day, meal) {
     setGenerationError(null);
@@ -525,7 +578,7 @@ export default function App() {
       </nav>
 
       {tab === 'Menu' && <section className="content">
-        <div className="section-head"><div><p className="eyebrow">MONDAY — SATURDAY</p><h2>Weekly menu</h2><p className="muted">18 meal slots · no repeated exact dishes</p></div><button className="primary" onClick={generate} disabled={isGenerating}>{isGenerating ? 'Creating menu…' : <><Shuffle size={16}/> Generate menu</>}</button></div>
+        <div className="section-head"><div><p className="eyebrow">MONDAY — SATURDAY</p><h2>Weekly menu</h2><p className="muted">18 meal slots · no repeated exact dishes</p></div><div className="menu-actions">{state.menu && <button className="secondary-action" onClick={reshuffle} disabled={isGenerating}>{isGenerating ? 'Reshuffling…' : <><Shuffle size={15}/> Reshuffle menu</>}</button>}<button className="primary" onClick={generate} disabled={isGenerating}>{isGenerating ? 'Creating menu…' : <><Shuffle size={16}/> Generate menu</>}</button></div></div>
         {isGenerating && <div className="generation-progress" role="status" aria-live="polite">
           <div className="generation-progress-title"><strong>Creating your weekly menu</strong><span>{generationProgress.checked.toLocaleString('en-IN')} combinations checked</span></div>
           <div className="generation-progress-track"><div className="generation-progress-fill" style={{width:(Math.min(100,(generationProgress.checked/generationProgress.limit)*100))+'%'}}/></div>
@@ -539,7 +592,7 @@ export default function App() {
         <div className="skip-tools"><button className="text-button" onClick={() => setShowSkip(!showSkip)}><ChevronDown size={15}/> {showSkip ? 'Hide cook availability' : 'Cook unavailable? Skip a meal'}</button>{state.menu && <button className="text-button muted" onClick={clearWeek}>Clear menu</button>}</div>
         {showSkip && <div className="skip-panel"><p className="muted small">Select meals the cook will miss. These slots will be left empty when you generate the menu.</p>{DAYS.map(day => <div className="skip-day" key={day}><strong>{day}</strong>{MEALS.map(meal => <label key={meal}><input type="checkbox" checked={!!state.skipped?.[day]?.[meal]} onChange={() => toggleSkip(day,meal)}/>{meal}</label>)}</div>)}</div>}
         {!state.menu ? <div className="empty-state"><div className="empty-icon"><CalendarDays size={30}/></div><h3>Your week is waiting</h3><p>Generate a random menu using the household's approved dishes.</p><button className="primary" onClick={generate} disabled={isGenerating}>{isGenerating ? 'Creating menu…' : <><Shuffle size={16}/> Generate first menu</>}</button></div> :
-          <div className="week-grid">{DAYS.map((day,i) => <article className="day-card" key={day}><div className="day-title"><span className="day-number">{String(i+1).padStart(2,'0')}</span><h3>{day}</h3></div>{MEALS.map(meal => <div className="meal-slot" key={meal}><span className="meal-label">{meal}</span>{state.menu[day]?.[meal] ? <strong>{state.menu[day][meal].name}{state.menu[day][meal].eggCount ? ` · ${state.menu[day][meal].eggCount} eggs` : ""}</strong> : <span className="no-meal">Skipped / not generated</span>}</div>)}</article>)}</div>}
+          <div className="week-grid">{DAYS.map((day,i) => <article className="day-card" key={day}><div className="day-title"><span className="day-number">{String(i+1).padStart(2,'0')}</span><h3>{day}</h3></div>{MEALS.map(meal => <div className="meal-slot" key={meal}><span className="meal-label">{meal}</span>{state.menu[day]?.[meal] ? <><strong>{state.menu[day][meal].name}{state.menu[day][meal].eggCount ? ` · ${state.menu[day][meal].eggCount} eggs` : ""}</strong>{soakReminder(state.menu[day][meal],meal) && <small className="soak-note">{soakReminder(state.menu[day][meal],meal)}</small>}</> : <span className="no-meal">Skipped / not generated</span>}</div>)}</article>)}</div>}
       </section>}
 
       {tab === 'Groceries' && <section className="content">
