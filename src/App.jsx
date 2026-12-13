@@ -194,6 +194,13 @@ const RICE_NEEDS_DAL=['Jeera Rice','Masala Rice','Tomato Rice'];
 function isAlooDish(dish) {
   return /aloo|potato/i.test(dish.name) || baseCoreGroceries(dish).includes('Potato');
 }
+function isPulseDish(dish) {
+  const family = dishFamily(dish);
+  const pulseFamilies = ['lobia','rajma','kala-chana','chole','white-peas','haricot','matki','moong-usal','green-moong','sprouts'];
+  return pulseFamilies.includes(family) ||
+    dish.category === 'Dinner – Dal and pulses' ||
+    /dal|chana|usal|sprouts|moong|rajma|lobia|white peas|haricot|matki|soya chunk curry/i.test(dish.name);
+}
 // Each selected core grocery is allocated to one dish only; every selected core grocery with an approved recipe must be used during the week.
 async function makeMenu(state, onProgress = () => {}) {
   const selected=new Set(state.groceries||[]);
@@ -280,7 +287,7 @@ async function makeMenu(state, onProgress = () => {}) {
       const familyKey=['lobia','rajma','kala-chana','chole','white-peas','haricot','matki','moong-usal','green-moong','sprouts'].includes(dishFamily(d)) ? dishFamily(d) : null;
       const dalRice=isDalRiceDish(d) && !special;
       const dalRiceConflict=dalRice&&([...dalRiceDays].some(previousDay=>Math.abs(previousDay-dayIndex)<=1)||dalRiceDays.size>=MAX_DAL_RICE_MEALS_PER_WEEK);
-      const pulseDish=['lobia','rajma','kala-chana','chole','white-peas','haricot','matki','moong-usal','green-moong','sprouts'].includes(dishFamily(d)) || /dal|chana|beans|usal|sprouts|moong|rajma|lobia|peas curry/i.test(d.name);
+      const pulseDish=isPulseDish(d);
       return !(pulseDish && pulseMeals>=MAX_PULSE_DISHES_PER_WEEK) && !dalRiceConflict && (!familyKey || !families.has(familyKey)) && (special?wedges<3:!names.has(d.name)) &&
         !ingredients.some(item=>PERISHABLE_INGREDIENTS.has(item)&&usedIngredients.has(item)) &&
         (!RICE_NEEDS_DAL.includes(d.name.replace(' + Dal','')) || ingredients.some(item=>DAL_GROCERIES.includes(item))) &&
@@ -347,7 +354,7 @@ async function makeMenu(state, onProgress = () => {}) {
         const dairyScore=ingredients.reduce((score,item)=>score+(selected.has(item)&&PRIORITY_DAIRY_INGREDIENTS.has(item)&&!usedIngredients.has(item)?22:0),0);
         const leafyScore=ingredients.reduce((score,item)=>score+(leafy.includes(item)&&!usedIngredients.has(item)?10:0),0);
         const eggScore=d.egg&&wantsEggs&&!usedIngredients.has('Eggs')?100:0;
-        const pulseDish=['lobia','rajma','kala-chana','chole','white-peas','haricot','matki','moong-usal','green-moong','sprouts'].includes(dishFamily(d)) || /dal|chana|beans|usal|sprouts|moong|rajma|lobia|peas curry/i.test(d.name);
+        const pulseDish=isPulseDish(d);
         const pulsePenalty=pulseDish?12:0;
         return {dish:d,score:rarity+greenScore+dairyScore+leafyScore+eggScore-pulsePenalty+Math.random()*0.35};
       }).sort((a,b)=>b.score-a.score);
