@@ -534,7 +534,7 @@ export default function App() {
     }
     setGenerationError(null);
     setIsGenerating(true);
-    setGenerationProgress({checked:0,limit:1440});
+    setGenerationProgress({checked:0,limit:1500000});
     let result;
     try {
       result = await makeMenu({...state, groceries, skipped:state.menuSkipped || {}}, setGenerationProgress);
