@@ -578,7 +578,7 @@ export default function App() {
       </nav>
 
       {tab === 'Menu' && <section className="content">
-        <div className="section-head"><div><p className="eyebrow">MONDAY — SATURDAY</p><h2>Weekly menu</h2><p className="muted">18 meal slots · no repeated exact dishes</p></div><div className="menu-actions">{state.menu && <button className="secondary-action" onClick={reshuffle} disabled={isGenerating}>{isGenerating ? 'Reshuffling…' : <><Shuffle size={15}/> Reshuffle menu</>}</button>}<button className="primary" onClick={generate} disabled={isGenerating}>{isGenerating ? 'Creating menu…' : <><Shuffle size={16}/> Generate menu</>}</button></div></div>
+        <div className="section-head"><div><p className="eyebrow">MONDAY — SATURDAY</p><h2>Weekly menu</h2><p className="muted">18 meal slots · no repeated exact dishes</p></div><div className="menu-actions">{state.menu && state.menuGroceries?.length > 0 && <button className="secondary-action" onClick={reshuffle} disabled={isGenerating}>{isGenerating ? 'Reshuffling…' : <><Shuffle size={15}/> Reshuffle menu</>}</button>}<button className="primary" onClick={generate} disabled={isGenerating}>{isGenerating ? 'Creating menu…' : <><Shuffle size={16}/> Generate menu</>}</button></div></div>
         {isGenerating && <div className="generation-progress" role="status" aria-live="polite">
           <div className="generation-progress-title"><strong>Creating your weekly menu</strong><span>{generationProgress.checked.toLocaleString('en-IN')} combinations checked</span></div>
           <div className="generation-progress-track"><div className="generation-progress-fill" style={{width:(Math.min(100,(generationProgress.checked/generationProgress.limit)*100))+'%'}}/></div>
