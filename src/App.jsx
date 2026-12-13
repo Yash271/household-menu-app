@@ -177,17 +177,17 @@ function makeMenu(state) {
   const slots=[];
   for(const day of DAYS)for(const meal of MEALS)if(!state.skipped?.[day]?.[meal])slots.push({day,meal});
   const dishes=[...DISHES,...(state.customDishes||[])];
-  const allocationIngredients = dish => {
+  const allocationIngredients = (dish, alreadyUsed = new Set()) => {
     const ingredients = coreGroceries(dish);
-    if (dish.riceDalCombo) {
-      const accompanyingDal = DAL_GROCERIES.find(item => selected.has(item));
+    if (dish.riceDalCombo || RICE_NEEDS_DAL.includes(dish.name)) {
+      const accompanyingDal = DAL_GROCERIES.find(item => selected.has(item) && !alreadyUsed.has(item));
       if (accompanyingDal) ingredients.push(accompanyingDal);
     }
     return [...new Set(ingredients)];
   };
   // Allocate each selected ingredient that is a core requirement in the recipe database.
   const requiredIngredients = new Set(
-    dishes.flatMap(allocationIngredients).filter(item => selected.has(item))
+    dishes.flatMap(coreGroceries).filter(item => selected.has(item))
   );
   const candidatesFor=slot=>{
     const cats=slot.meal==='Breakfast'?['Breakfast']:slot.meal==='Lunch'?['Lunch – Vegetable dishes','Lunch – Paneer and protein','Lunch – Rice dishes']:['Dinner – Vegetable dishes','Dinner – Dal and pulses','Dinner – Paneer and special dishes','Dinner – Rice and special dinners'];
@@ -249,13 +249,13 @@ function makeMenu(state) {
     if(i===ordered.length)return (!wantsEggs||eggUsed) && [...requiredIngredients].every(item=>usedIngredients.has(item));
     const slot=ordered[i],dayIndex=DAYS.indexOf(slot.day);
     const options=[...slot.options].sort((a,b)=>{
-      const score=d=>((d.egg&&wantsEggs&&!eggUsed?150:0)+allocationIngredients(d).reduce((v,x)=>v+(leafy.includes(x)&&!greens.has(x)?30:0),0));
+      const score=d=>((d.egg&&wantsEggs&&!eggUsed?150:0)+allocationIngredients(d,usedIngredients).reduce((v,x)=>v+(leafy.includes(x)&&!greens.has(x)?30:0),0));
       return score(b)-score(a)+(Math.random()-.5);
     }).filter(d=>{
       const special=d.name.startsWith('Dal Chawal + Potato Wedges');
       const aloo=isAlooDish(d);
       const alooConflict=aloo&&[...potatoDays].some(previousDay=>Math.abs(previousDay-dayIndex)<=1);
-      const ingredients=allocationIngredients(d);
+      const ingredients=allocationIngredients(d,usedIngredients);
       return (special?wedges<3:!names.has(d.name)&&!families.has(dishFamily(d))) &&
         (!d.egg||(!eggUsed&&['Wednesday','Friday'].includes(slot.day))) &&
         !ingredients.some(item=>usedIngredients.has(item)) &&
