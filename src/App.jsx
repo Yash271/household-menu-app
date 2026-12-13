@@ -233,16 +233,12 @@ function makeMenu(state) {
     return {error:{title:'Some meal slots have no eligible dishes',details}};
   }
 
-  const ordered=[...all].sort((a,b)=>a.options.length-b.options.length);
-  const chosen=[];let visits=0;
-  function search(i,names,families,greens,usedIngredients,eggUsed,potatoDays,wedges){
-    if(++visits>500000)return false;
-    if(i===ordered.length)return (!wantsEggs||eggUsed) && [...requiredIngredients].every(item=>usedIngredients.has(item));
-    const slot=ordered[i],dayIndex=DAYS.indexOf(slot.day);
-    const options=[...slot.options].sort((a,b)=>{
-      const score=d=>((d.egg&&wantsEggs&&!eggUsed?150:0)+allocationIngredients(d,usedIngredients).reduce((v,x)=>v+(leafy.includes(x)&&!greens.has(x)?30:0),0));
-      return score(b)-score(a)+(Math.random()-.5);
-    }).filter(d=>{
+  const chosen=[];
+  let visits=0;
+  const SEARCH_LIMIT=1500000;
+  function getValidOptions(slot,names,families,greens,usedIngredients,eggUsed,potatoDays,wedges) {
+    const dayIndex=DAYS.indexOf(slot.day);
+    return slot.options.filter(d=>{
       const special=d.name.startsWith('Dal Chawal + Potato Wedges');
       const aloo=isAlooDish(d);
       const alooConflict=aloo&&[...potatoDays].some(previousDay=>Math.abs(previousDay-dayIndex)<=1);
@@ -250,23 +246,83 @@ function makeMenu(state) {
       return (special?wedges<3:!names.has(d.name)&&!families.has(dishFamily(d))) &&
         (!d.egg||(!eggUsed&&['Wednesday','Friday'].includes(slot.day))) &&
         !ingredients.some(item=>usedIngredients.has(item)) &&
+        (!RICE_NEEDS_DAL.includes(d.name.replace(' + Dal','')) || ingredients.some(item=>DAL_GROCERIES.includes(item))) &&
         !alooConflict;
     });
+  }
+  function search(remaining,names,families,greens,usedIngredients,eggUsed,potatoDays,wedges){
+    if(++visits>SEARCH_LIMIT)return false;
+    if(!remaining.length) {
+      return (!wantsEggs||eggUsed) && [...requiredIngredients].every(item=>usedIngredients.has(item));
+    }
+
+    // Recalculate eligible choices at each step and choose the tightest remaining meal slot.
+    // This dynamic minimum-remaining-values strategy avoids exploring large, unproductive branches.
+    let nextIndex=-1;
+    let nextOptions=null;
+    const ingredientCoverage=new Map();
+    const viableBySlot=[];
+    for(let index=0;index<remaining.length;index++){
+      const options=getValidOptions(remaining[index],names,families,greens,usedIngredients,eggUsed,potatoDays,wedges);
+      if(!options.length)return false;
+      viableBySlot.push(options);
+      if(nextOptions===null||options.length<nextOptions.length){
+        nextIndex=index;
+        nextOptions=options;
+      }
+      for(const dish of options){
+        for(const ingredient of allocationIngredients(dish,usedIngredients)){
+          if(requiredIngredients.has(ingredient)&&!usedIngredients.has(ingredient)){
+            ingredientCoverage.set(ingredient,(ingredientCoverage.get(ingredient)||0)+1);
+          }
+        }
+      }
+    }
+
+    // Forward-check: every still-required grocery must remain reachable in at least one open slot.
+    for(const ingredient of requiredIngredients){
+      if(!usedIngredients.has(ingredient)&&!ingredientCoverage.has(ingredient))return false;
+    }
+
+    const slot=remaining[nextIndex];
+    const options=[...nextOptions].sort((a,b)=>{
+      const rarityScore=d=>{
+        const ingredients=allocationIngredients(d,usedIngredients);
+        return ingredients.reduce((score,item)=>{
+          if(!requiredIngredients.has(item)||usedIngredients.has(item))return score;
+          return score+1/(ingredientCoverage.get(item)||1);
+        },0);
+      };
+      const leafyScore=d=>allocationIngredients(d,usedIngredients).reduce((score,item)=>score+(leafy.includes(item)&&!greens.has(item)?4:0),0);
+      return (rarityScore(b)+leafyScore(b)+(b.egg&&wantsEggs&&!eggUsed?100:0))-
+        (rarityScore(a)+leafyScore(a)+(a.egg&&wantsEggs&&!eggUsed?100:0));
+    });
+    const nextRemaining=remaining.filter((_,index)=>index!==nextIndex);
+    const dayIndex=DAYS.indexOf(slot.day);
     for(const d of options){
-      const special=d.name.startsWith('Dal Chawal + Potato Wedges'),family=dishFamily(d),aloo=isAlooDish(d),nextGreens=new Set(greens);
+      const special=d.name.startsWith('Dal Chawal + Potato Wedges');
+      const family=dishFamily(d);
+      const aloo=isAlooDish(d);
       const ingredients=allocationIngredients(d,usedIngredients);
       const nextUsedIngredients=new Set(usedIngredients);
-      ingredients.forEach(x=>{nextUsedIngredients.add(x);if(leafy.includes(x))nextGreens.add(x);});
-      if(!special){names.add(d.name);families.add(family);}
-      if(aloo)potatoDays.add(dayIndex);
-      chosen[i]={...slot,dish:d};
-      if(search(i+1,names,families,nextGreens,nextUsedIngredients,eggUsed||d.egg,potatoDays,wedges+(special?1:0)))return true;
-      if(!special){names.delete(d.name);families.delete(family);}
-      if(aloo)potatoDays.delete(dayIndex);
+      const nextGreens=new Set(greens);
+      ingredients.forEach(item=>{
+        nextUsedIngredients.add(item);
+        if(leafy.includes(item))nextGreens.add(item);
+      });
+      const nextNames=new Set(names);
+      const nextFamilies=new Set(families);
+      if(!special){nextNames.add(d.name);nextFamilies.add(family);}
+      const nextPotatoDays=new Set(potatoDays);
+      if(aloo)nextPotatoDays.add(dayIndex);
+      chosen[nextIndex]={...slot,dish:d};
+      if(search(nextRemaining,nextNames,nextFamilies,nextGreens,nextUsedIngredients,eggUsed||d.egg,nextPotatoDays,wedges+(special?1:0)))return true;
+      chosen[nextIndex]=undefined;
+      if(visits>SEARCH_LIMIT)return false;
     }
     return false;
   }
-  if(!search(0,new Set(),new Set(),new Set(),new Set(),false,new Set(),0)){
+  if(!search(all,new Set(),new Set(),new Set(),new Set(),false,new Set(),0)){
     const details=[];
     if(wantsEggs){
       const hasEggSlot=all.some(slot=>slot.options.some(d=>d.egg));
