@@ -8,56 +8,43 @@
 *{box-sizing:border-box}body{margin:0}.wrap{max-width:900px;margin:auto;padding:28px 18px 60px}
 header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:26px}.brand{font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:#71806d;font-weight:750}.tag{font-size:12px;color:#657064;background:#e9ede5;padding:7px 10px;border-radius:99px}
 h1{font-size:clamp(30px,6vw,44px);letter-spacing:-.04em;margin:0 0 8px}.intro{color:#697267;margin:0 0 22px;line-height:1.5}
-.tools{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px}input[type=search]{flex:1;min-width:190px;padding:13px 15px;border:1px solid #dfe3d9;border-radius:12px;background:#fff;font:inherit;outline:none}input:focus{border-color:#778d6e}
-select{padding:12px;border:1px solid #dfe3d9;border-radius:12px;background:white;font:inherit;color:#30382f;max-width:100%}
-.stats{font-size:13px;color:#747d70;margin:12px 2px 20px}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 22px}.filter-btn{border:1px solid #dfe3d9;background:#fff;color:#596354;border-radius:999px;padding:9px 13px;font:600 13px inherit;cursor:pointer}.filter-btn.active{background:#52694d;border-color:#52694d;color:#fff}
 .group{margin:26px 0}.group h2{font-size:16px;margin:0 0 10px;color:#586650;letter-spacing:.01em}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(245px,1fr));gap:9px}
-.card{background:white;border:1px solid #e6e9e1;border-radius:13px;padding:13px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:62px}
-.name{font-size:14px;font-weight:650;line-height:1.35}.actions{display:flex;gap:5px;flex-shrink:0}
-.status{border:1px solid #e1e5dc;background:#f7f8f5;color:#60695d;border-radius:8px;padding:7px 8px;font-size:11px;font-weight:650;cursor:pointer}
-.status.yes{background:#e5f1e4;border-color:#c9dfc6;color:#35633a}.status.no{background:#f8e9e5;border-color:#efd0c7;color:#914d3f}
+.card{background:white;border:1px solid #e6e9e1;border-radius:13px;padding:14px;display:flex;align-items:center;min-height:54px}
+.name{font-size:14px;font-weight:650;line-height:1.35}
 .empty{padding:26px;text-align:center;color:#737c70;background:#fff;border:1px dashed #d9dfd3;border-radius:14px}
 .note{font-size:12px;color:#7c8478;margin:24px 0 0;line-height:1.5}
-@media(max-width:520px){.wrap{padding:22px 14px 44px}.card{padding:12px}.actions{gap:4px}.status{padding:7px 6px}}
+@media(max-width:520px){.wrap{padding:22px 14px 44px}.card{padding:12px}.filters{gap:7px}.filter-btn{padding:8px 11px}}
 </style></head>
 <body><main class="wrap">
 <header><div class="brand">Our Table</div><div class="tag">Dish catalogue</div></header>
 <h1>What can we cook?</h1>
 <p class="intro">Browse the household's approved dishes. Check whether each dish is feasible with what you have available right now.</p>
-<div class="tools"><input id="search" type="search" placeholder="Search dishes…" aria-label="Search dishes"><select id="category" aria-label="Filter by meal category"><option value="all">All categories</option><option>Breakfast</option><option>Lunch – Vegetable dishes</option><option>Lunch – Paneer and protein</option><option>Lunch – Rice dishes</option><option>Dinner – Vegetable dishes</option><option>Dinner – Dal and pulses</option><option>Dinner – Paneer and special dishes</option><option>Dinner – Rice and special dinners</option></select><select id="statusFilter" aria-label="Filter by feasibility"><option value="all">All statuses</option><option value="yes">Feasible</option><option value="no">Not feasible</option><option value="unset">Not checked</option></select></div>
-<div class="stats" id="stats"></div><div id="catalogue"></div>
-<p class="note">Feasibility checks are saved in this browser on this device only. Each household member can make their own checks. This page does not generate menus or decide whether a dish is feasible automatically.</p>
+<nav class="filters" id="filters" aria-label="Filter dishes by category"></nav><div id="catalogue"></div>
 </main>
 <script>
 const categories=[{"category":"Breakfast","names":["Poha","Kanda Poha","Batata Poha","Vegetable Poha","Upma","Vegetable Upma","Rava Upma","Vermicelli Upma","Dosa","Masala Dosa","Onion Dosa","Uttapam","Onion Uttapam","Vegetable Uttapam","Besan Chilla","Moong Dal Chilla","Suji Chilla","Aloo Paratha","Gobi Paratha","Methi Paratha","Methi Thepla","Sabudana Khichdi","Vegetable Sandwich","Aloo Sandwich","Egg Omelette"]},{"category":"Lunch – Vegetable dishes","names":["Aloo Gobi","Aloo Matar","Aloo Capsicum","Aloo Methi","Aloo Palak","Aloo Beans","Bhindi Masala","Cabbage Potato Sabzi","Gawar Aloo","Lauki Chana Dal (dry-style)","Turai Masala","Baingan Bharta","Baingan Masala","Bharwa Baingan","Methi Malai Matar","Palak Paneer","Spinach Aloo","Dill Leaves Sabzi","Amaranth Leaves Sabzi","Mixed Vegetable Sabzi"]},{"category":"Lunch – Paneer and protein","names":["Paneer Bhurji","Kadai Paneer","Paneer Masala","Paneer Matar","Palak Paneer","Paneer Methi","Soya Aloo","Mixed Sprouts Sabzi","Matki Usal","Moong Usal","Kala Chana Sukha","Chana Masala","Chole","Rajma Masala","Lobia Masala","White Peas Masala","Haricot Beans Masala","Dry Kala Chana Masala","Matki Masala","Green Moong Masala"]},{"category":"Lunch – Rice dishes","names":[]},{"category":"Dinner – Vegetable dishes","names":["Aloo Rassa","Aloo Matar Rassa","Aloo Baingan","Aloo Palak","Aloo Gobi","Baingan Bharta","Baingan Masala","Bharwa Baingan","Lauki Sabzi","Lauki Chana Dal","Turai Sabzi","Gobi Masala","Gobi Matar","Bhindi Masala","Bhindi Fry","Cabbage Masala","Cabbage Peas","Mixed Vegetable Curry","Vegetable Korma","Capsicum Masala"]},{"category":"Dinner – Dal and pulses","names":["Dal Fry","Dal Palak","Toor Dal","Moong Dal","Masoor Dal","Chana Dal","Mixed Dal","Dal Makhani","Kala Chana Curry","Matki Usal","Moong Usal","Sprouts Curry","Rajma Masala","Chole","Lobia Curry","White Peas Curry","Haricot Beans Curry","Soya Chunk Curry"]},{"category":"Dinner – Paneer and special dishes","names":["Paneer Bhurji","Paneer Butter Masala","Paneer Masala","Kadai Paneer","Paneer Matar","Palak Paneer","Paneer Capsicum","Paneer Tikka Masala","Soya Chunk Masala","Soya Keema","Egg Curry","Egg Bhurji","Egg Masala"]},{"category":"Dinner – Rice and special dinners","names":["Dal Chawal + Potato Wedges","Vegetable Pulao","Peas Pulao","Jeera Rice","Masala Rice","Tomato Rice","Masala Khichdi","Vegetable Fried Rice"]}];
-const key="our-table-dish-checks-v1";
-let checks={};try{checks=JSON.parse(localStorage.getItem(key)||"{}")||{}}catch{}
-const search=document.getElementById("search"),category=document.getElementById("category"),statusFilter=document.getElementById("statusFilter");
-const catalogue=document.getElementById("catalogue"),stats=document.getElementById("stats");
-function setStatus(id,status){checks[id]=status;localStorage.setItem(key,JSON.stringify(checks));render()}
+const filters=document.getElementById("filters");
+const catalogue=document.getElementById("catalogue");
+let activeCategory="all";
+filters.innerHTML=[{category:"all",label:"All"}].concat(categories.map(group=>({category:group.category,label:group.category}))).map(item=>
+ '<button type="button" class="filter-btn'+(item.category==="all"?" active":"")+'" data-category="'+item.category.replace(/&/g,"&amp;").replace(/"/g,"&quot;")+'">'+item.label+'</button>'
+).join("");
+filters.querySelectorAll("button").forEach(button=>button.addEventListener("click",()=>{
+ activeCategory=button.dataset.category;
+ filters.querySelectorAll("button").forEach(b=>b.classList.toggle("active",b===button));
+ render();
+}));
 function render(){
- const q=search.value.trim().toLowerCase(),cat=category.value,filter=statusFilter.value;
- let total=0,yes=0,no=0,unchecked=0;const out=[];
- categories.forEach(group=>{
-  if(cat!=="all"&&cat!==group.category)return;
-  const dishes=group.names.filter(name=>{
-   const id=group.category+"::"+name,s=checks[id]||"unset";
-   if(q&&!name.toLowerCase().includes(q))return false;
-   if(filter!=="all"&&filter!==s)return false;
-   return true;
-  });
-  if(!dishes.length)return;
-  total+=dishes.length;
-  dishes.forEach(name=>{const s=checks[group.category+"::"+name]||"unset";if(s==="yes")yes++;else if(s==="no")no++;else unchecked++});
-  out.push('<section class="group"><h2>'+group.category+'</h2><div class="cards">'+dishes.map(name=>{
-   const id=group.category+"::"+name,s=checks[id]||"unset";
-   return '<article class="card"><div class="name">'+name+'</div><div class="actions"><button class="status '+(s==="yes"?"yes":"")+'" data-id="'+encodeURIComponent(id)+'" data-status="yes" aria-label="Mark '+name+' feasible" title="Feasible">✓</button><button class="status '+(s==="no"?"no":"")+'" data-id="'+encodeURIComponent(id)+'" data-status="no" aria-label="Mark '+name+' not feasible" title="Not feasible">✕</button></div></article>';
-  }).join("")+'</div></section>');
+ const groups=categories.filter(group=>activeCategory==="all"||activeCategory===group.category);
+ const out=[];
+ groups.forEach(group=>{
+  if(!group.names.length)return;
+  out.push('<section class="group"><h2>'+group.category+'</h2><div class="cards">'+group.names.map(name=>
+   '<article class="card"><div class="name">'+name+'</div></article>'
+  ).join("")+'</div></section>');
  });
- stats.textContent=total+" dishes shown · "+yes+" feasible · "+no+" not feasible · "+unchecked+" not checked";
- catalogue.innerHTML=out.join("")||'<div class="empty">No dishes match your search.</div>';
- catalogue.querySelectorAll("button[data-id]").forEach(button=>button.addEventListener("click",()=>setStatus(decodeURIComponent(button.dataset.id),checks[decodeURIComponent(button.dataset.id)]===button.dataset.status?"unset":button.dataset.status)));
+ catalogue.innerHTML=out.join("")||'<div class="empty">No dishes are listed in this category yet.</div>';
 }
-search.addEventListener("input",render);category.addEventListener("change",render);statusFilter.addEventListener("change",render);render();
-</script></body></html>
+render();</script></body></html>
